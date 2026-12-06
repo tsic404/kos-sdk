@@ -390,3 +390,41 @@ func TestPackKeepsTheDeclaredWriterSetForms(t *testing.T) {
 		})
 	}
 }
+
+// TestPack__CarriesTheReferenceDeclarationForm keeps both reference forms an
+// author may declare: an entry naming its class reaches the artifact as the
+// object form, and the path-only form already-published packages carry keeps
+// its string so a re-pack stays byte-identical (KOSD-C-98).
+func TestPack__CarriesTheReferenceDeclarationForm(t *testing.T) {
+	forms := map[string]any{
+		"object form": map[string]any{"path": "spec.applicationRef", "group": "kos.tsic.top", "kind": "Application"},
+		"path only":   "spec.applicationRef",
+	}
+	for name, entry := range forms {
+		t.Run(name, func(t *testing.T) {
+			declaration := fixtures.MinimalExtension()
+			classes := declaration["contributions"].(map[string]any)["objectClasses"].([]any)
+			classes[0].(map[string]any)["references"] = []any{entry}
+
+			built, archive, err := packaging.Pack(declaration, nil)
+			if err != nil {
+				t.Fatalf("declaration with a %s reference rejected: %v", name, err)
+			}
+			verified, err := packaging.Verify(archive, built.Digest)
+			if err != nil {
+				t.Fatalf("packed artifact did not verify: %v", err)
+			}
+			references := verified.Manifest.Contributions.ObjectClasses[0].References
+			if len(references) != 1 || references[0].Path != "spec.applicationRef" {
+				t.Fatalf("references = %+v, want the declared path", references)
+			}
+			if name == "object form" {
+				if reference := references[0]; reference.Group != "kos.tsic.top" || reference.Kind != "Application" {
+					t.Fatalf("reference = %+v, want the named class", reference)
+				}
+			} else if reference := references[0]; reference.Group != "" || reference.Kind != "" {
+				t.Fatalf("reference = %+v, want no class on the path-only form", reference)
+			}
+		})
+	}
+}

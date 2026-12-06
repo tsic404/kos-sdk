@@ -1,6 +1,7 @@
 package extension_test
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -111,5 +112,122 @@ func TestControllerAcceptsDeclaredClassesAndDownstreamScope(t *testing.T) {
 	}
 	if len(declared.Manages) != 1 || len(declared.Scope.Kinds) != 1 || len(declared.Scope.Namespaces) != 1 {
 		t.Fatalf("unexpected declaration %+v", declared)
+	}
+}
+
+// referenceClass builds one object class whose references are the given
+// entries, so a case can judge the reference declaration alone.
+func referenceClass(references ...any) map[string]any {
+	return map[string]any{
+		"group":      "desktop.kos.example",
+		"kind":       "DesktopEntry",
+		"resource":   "desktopentries",
+		"versions":   []any{"v1"},
+		"namespaced": true,
+		"references": references,
+	}
+}
+
+func TestObjectClassReference__NamesTheReferencedClass(t *testing.T) {
+	declared, err := extension.DeclareObjectClass(referenceClass(map[string]any{
+		"path": "spec.applicationRef", "group": "kos.example", "kind": "Application",
+	}))
+	if err != nil {
+		t.Fatalf("a reference naming its class was rejected: %v", err)
+	}
+	if len(declared.References) != 1 {
+		t.Fatalf("references = %+v, want one entry", declared.References)
+	}
+	reference := declared.References[0]
+	if reference.Path != "spec.applicationRef" || reference.Group != "kos.example" || reference.Kind != "Application" {
+		t.Fatalf("reference = %+v, want the declared path and class", reference)
+	}
+}
+
+func TestObjectClassReference__KeepsThePathOnlyForm(t *testing.T) {
+	declared, err := extension.DeclareObjectClass(referenceClass("spec.applicationRef"))
+	if err != nil {
+		t.Fatalf("a path-only reference of an already-published package was rejected: %v", err)
+	}
+	if len(declared.References) != 1 {
+		t.Fatalf("references = %+v, want one entry", declared.References)
+	}
+	if reference := declared.References[0]; reference.Path != "spec.applicationRef" || reference.Group != "" || reference.Kind != "" {
+		t.Fatalf("reference = %+v, want the path alone", reference)
+	}
+}
+
+func TestObjectClass__RejectsReferenceNamingOnlyOneOfGroupAndKind(t *testing.T) {
+	for name, entry := range map[string]map[string]any{
+		"group only": {"path": "spec.applicationRef", "group": "kos.example"},
+		"kind only":  {"path": "spec.applicationRef", "kind": "Application"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := extension.DeclareObjectClass(referenceClass(entry))
+			var invalid *validate.InvalidError
+			if !errors.As(err, &invalid) {
+				t.Fatalf("expected an InvalidError, got %v", err)
+			}
+			missing := "$.references[0].kind"
+			if entry["group"] == nil {
+				missing = "$.references[0].group"
+			}
+			if !hasIssue(invalid.Issues, missing, validate.CodeMissingField) {
+				t.Fatalf("expected a missing-field issue for %s, got %v", missing, invalid.Issues)
+			}
+		})
+	}
+}
+
+func TestObjectClass__RejectsReferenceOutsideTheSpecPath(t *testing.T) {
+	for name, path := range map[string]string{
+		"no spec prefix": "applicationRef",
+		"empty segment":  "spec..applicationRef",
+		"index segment":  "spec.entries.0",
+		"blank path":     " ",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := extension.DeclareObjectClass(referenceClass(map[string]any{
+				"path": path, "group": "kos.example", "kind": "Application",
+			}))
+			var invalid *validate.InvalidError
+			if !errors.As(err, &invalid) {
+				t.Fatalf("expected an InvalidError, got %v", err)
+			}
+			if !hasIssue(invalid.Issues, "$.references[0].path", validate.CodeInvalidValue) {
+				t.Fatalf("expected an invalid-value issue for the reference path, got %v", invalid.Issues)
+			}
+		})
+	}
+}
+
+func TestObjectClass__RejectsDuplicateReferencePaths(t *testing.T) {
+	_, err := extension.DeclareObjectClass(referenceClass(
+		map[string]any{"path": "spec.applicationRef", "group": "kos.example", "kind": "Application"},
+		map[string]any{"path": "spec.applicationRef", "group": "kos.example", "kind": "Application"},
+	))
+	var invalid *validate.InvalidError
+	if !errors.As(err, &invalid) {
+		t.Fatalf("expected an InvalidError, got %v", err)
+	}
+	if !hasIssue(invalid.Issues, "$.references[1].path", validate.CodeInvalidValue) {
+		t.Fatalf("expected an invalid-value issue for the second path, got %v", invalid.Issues)
+	}
+}
+
+// TestReference__MarshalsTheFormItCarries keeps a re-packed package in the shape
+// its author declared: a path-only entry stays a string so an already-published
+// artifact is byte-identical, and an entry naming its class stays an object.
+func TestReference__MarshalsTheFormItCarries(t *testing.T) {
+	encoded, err := json.Marshal([]extension.Reference{
+		{Path: "spec.applicationRef"},
+		{Path: "spec.volumeRef", Group: "kos.example", Kind: "Volume"},
+	})
+	if err != nil {
+		t.Fatalf("marshal references: %v", err)
+	}
+	want := `["spec.applicationRef",{"path":"spec.volumeRef","group":"kos.example","kind":"Volume"}]`
+	if string(encoded) != want {
+		t.Fatalf("encoded references = %s, want %s", encoded, want)
 	}
 }
