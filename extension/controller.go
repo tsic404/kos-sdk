@@ -1,11 +1,16 @@
 package extension
 
 import (
+	"regexp"
+
 	"github.com/tsic404/kos-sdk/validate"
 )
 
 // ControllerFields is the controller declaration's closed field set.
-var ControllerFields = []string{"id", "manages", "scope"}
+var ControllerFields = []string{"id", "manages", "scope", "runtime"}
+
+// ControllerRuntimeFields is the runtime declaration's closed field set.
+var ControllerRuntimeFields = []string{"image"}
 
 // ControllerScopeFields is one write scope's closed field set.
 var ControllerScopeFields = []string{"groups", "kinds", "namespaces"}
@@ -22,10 +27,21 @@ type ControllerScope struct {
 // serves and the write scope it was granted. It never writes kernel objects
 // (KOSD-C-03, KOSD-C-20).
 type ControllerDeclaration struct {
-	ID      string          `json:"id"`
-	Manages []GroupKind     `json:"manages,omitempty"`
-	Scope   ControllerScope `json:"scope,omitempty"`
+	ID      string             `json:"id"`
+	Manages []GroupKind        `json:"manages,omitempty"`
+	Scope   ControllerScope    `json:"scope,omitempty"`
+	Runtime *ControllerRuntime `json:"runtime,omitempty"`
 }
+
+// ControllerRuntime declares the independent backend the installation runs for
+// this controller (KOSD-C-106). Image is an OCI reference pinned by digest; a
+// tag cannot identify the approved package.
+type ControllerRuntime struct {
+	Image string `json:"image"`
+}
+
+// digestPinnedImage matches an OCI reference whose digest replaces any tag.
+var digestPinnedImage = regexp.MustCompile(`^[^@\s]+@sha256:[a-f0-9]{64}$`)
 
 // CheckController validates a controller declaration at path.
 func CheckController(c *validate.Checker, value any, path string) ControllerDeclaration {
@@ -39,7 +55,33 @@ func CheckController(c *validate.Checker, value any, path string) ControllerDecl
 	declaration.ID, _ = c.RequireString(record, "id", path)
 	declaration.Manages = checkManages(c, record, path)
 	declaration.Scope = checkControllerScope(c, record, path)
+	declaration.Runtime = checkControllerRuntime(c, record, path)
 	return declaration
+}
+
+// checkControllerRuntime reads the optional runtime declaration. A tag-only
+// image is rejected: the installation may only start an approved digest
+// (KOSD-C-106).
+func checkControllerRuntime(c *validate.Checker, record map[string]any, path string) *ControllerRuntime {
+	value, ok := c.Optional(record, "runtime")
+	if !ok {
+		return nil
+	}
+	runtimePath := validate.Join(path, "runtime")
+	declared, ok := c.Record(value, runtimePath)
+	if !ok {
+		return nil
+	}
+	c.RejectUnknown(declared, ControllerRuntimeFields, runtimePath)
+	image, ok := c.RequireString(declared, "image", runtimePath)
+	if !ok {
+		return nil
+	}
+	if !digestPinnedImage.MatchString(image) {
+		c.Add(validate.Join(runtimePath, "image"), validate.CodeInvalidValue,
+			"image %q must be pinned by digest as repository@sha256:<64 hex>; a tag cannot identify an approved controller backend", image)
+	}
+	return &ControllerRuntime{Image: image}
 }
 
 // DeclareController builds a declaration, rejecting one the author must not hold.
