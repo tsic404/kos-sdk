@@ -7,7 +7,7 @@ import (
 )
 
 // ControllerFields is the controller declaration's closed field set.
-var ControllerFields = []string{"id", "manages", "scope", "runtime"}
+var ControllerFields = []string{"id", "manages", "observes", "scope", "runtime"}
 
 // ControllerRuntimeFields is the runtime declaration's closed field set.
 var ControllerRuntimeFields = []string{"image"}
@@ -27,10 +27,14 @@ type ControllerScope struct {
 // serves and the write scope it was granted. It never writes kernel objects
 // (KOSD-C-03, KOSD-C-20).
 type ControllerDeclaration struct {
-	ID      string             `json:"id"`
-	Manages []GroupKind        `json:"manages,omitempty"`
-	Scope   ControllerScope    `json:"scope,omitempty"`
-	Runtime *ControllerRuntime `json:"runtime,omitempty"`
+	ID      string      `json:"id"`
+	Manages []GroupKind `json:"manages,omitempty"`
+	// Observes names the classes whose changes trigger the controller. Unlike
+	// manages it may name kernel kinds, because observation grants no write
+	// (KOSD-C-79, KOSD-C-106).
+	Observes []GroupKind        `json:"observes,omitempty"`
+	Scope    ControllerScope    `json:"scope,omitempty"`
+	Runtime  *ControllerRuntime `json:"runtime,omitempty"`
 }
 
 // ControllerRuntime declares the independent backend the installation runs for
@@ -54,6 +58,7 @@ func CheckController(c *validate.Checker, value any, path string) ControllerDecl
 	declaration := ControllerDeclaration{}
 	declaration.ID, _ = c.RequireString(record, "id", path)
 	declaration.Manages = checkManages(c, record, path)
+	declaration.Observes = checkObserves(c, record, path)
 	declaration.Scope = checkControllerScope(c, record, path)
 	declaration.Runtime = checkControllerRuntime(c, record, path)
 	return declaration
@@ -113,6 +118,29 @@ func checkManages(c *validate.Checker, record map[string]any, path string) []Gro
 		managed = append(managed, reference)
 	}
 	return managed
+}
+
+// checkObserves reads the optional observation set. Kernel kinds are accepted
+// here: observing an event starts a round but never writes it (KOSD-C-79).
+func checkObserves(c *validate.Checker, record map[string]any, path string) []GroupKind {
+	items, ok := c.OptionalArray(record, "observes", path)
+	if !ok {
+		return nil
+	}
+	observesPath := validate.Join(path, "observes")
+	observed := make([]GroupKind, 0, len(items))
+	for index, item := range items {
+		reference := CheckGroupKind(c, item, validate.Index(observesPath, index))
+		// The kernel names a kernel class by the kernel group, never the empty
+		// string, so an empty group would pass the SDK and fail at install
+		// (KOSD-C-78).
+		if reference.Group == "" {
+			c.Add(validate.Index(observesPath, index), validate.CodeInvalidValue,
+				"an observed class names its API group; a kernel class uses the kernel group, not the empty string")
+		}
+		observed = append(observed, reference)
+	}
+	return observed
 }
 
 func checkControllerScope(c *validate.Checker, record map[string]any, path string) ControllerScope {
