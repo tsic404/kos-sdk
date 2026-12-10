@@ -15,7 +15,9 @@ KOS 平台项目：作者 SDK、清单结构与打包工具 — 扩展与应用�
 | `localcheck/` | 本地一致性入口：用例集执行、摘要比对与结论 | `SDK-C-5`，引用 `CONF-AC-1`、`CONF-C-3` |
 | `validate/` | 校验问题模型，供上述模块共用 | — |
 | `client/` | 客户端库：控制面 API 客户端与错误包络 | `SDK-C-2`，引用 `KOSD-C-12` |
-| `tests/acceptance/<TC-id>/` | 验收用例，目录名取设计编号 | `03-acceptance.md` 的对应条目 |
+
+单测与实现同包（`*_test.go`），测试样本与归档读取器在 `internal/sdktest/`；设计与
+验收条目通过测试注释中的 TC/AC 编号追溯。
 
 ## 清单结构
 
@@ -141,13 +143,20 @@ kind 的 `group` 省略或留空表示核心组（如 `Event`、`Node`），不�
 
 ```sh
 make lint        # gofmt 检查 + go vet
-make test        # 单元与验收用例
-make acceptance  # 只跑 tests/acceptance/，-v
+make test        # 全部单测，随实现同包分布
+make cover       # 生产包语句覆盖率门槛：原始计数比较，低于 80% 失败
 ```
 
-当前验收用例：`tests/acceptance/SDK-TC-1/`（P1）、`tests/acceptance/SDK-TC-2/`（P1）、
-`tests/acceptance/SDK-TC-3/`（P1）、`tests/acceptance/SDK-TC-4/`（P0）、`tests/acceptance/SDK-TC-5/`（P1）、
-`tests/acceptance/SDK-TC-6/`（P1）、`tests/acceptance/SDK-TC-7/`（P2）、`tests/acceptance/SDK-TC-8/`（P1）。
+单测与实现同包，测试函数按「场景 → 可观察结果」命名；设计 TC/AC 编号只作追溯，
+见测试注释与 PR 的映射表。`make cover`
+在构建时发现模块的全部生产包并统计语句覆盖率：新增包即使没有测试也进入分母、按零
+命中计；唯一排除的是只被 `_test.go` 引用的测试支撑包 `internal/sdktest`。门槛比较
+原始命中数与总语句数，不比较打印的一位小数，因此 `79.96%` 不会因显示为 `80.0%`
+而通过。分母口径为 Go 工具的语句覆盖率。
+
+公开面由 `app/testdata/public-surface.txt` 闭合核对：任一可导入包新增导出成员
+（含嵌入字段、嵌入接口与未导出嵌入类型提升出的成员）都会使 `go test ./app` 失败，
+需评审后更新清单。
 
 ## 边界
 

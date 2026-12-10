@@ -1,4 +1,4 @@
-package fixtures
+package sdktest
 
 import "github.com/tsic404/kos-sdk/localcheck"
 

@@ -1,7 +1,7 @@
-// Package sdktc2 verifies that the author client hands the control plane's
+// Package client_test verifies that the author client hands the control plane's
 // failure envelope through unchanged, returns exactly the page the author asked
 // for, and repeats a write only when the author does (SDK-AC-2, SDK-TC-2).
-package sdktc2
+package client_test
 
 import (
 	"bytes"
@@ -396,9 +396,10 @@ func (p *controlPlane) objectCount() int {
 	return len(p.objects)
 }
 
-// TestFailureEnvelopeReachesTheAuthorUnchanged checks both failure classes the
-// design names: a read of an absent object and a write the caller may not make.
-func TestFailureEnvelopeReachesTheAuthorUnchanged(t *testing.T) {
+// TestFailureEnvelope__reaches_the_author_unchanged checks both failure classes
+// the design names: a read of an absent object and a write the caller may not
+// make.
+func TestFailureEnvelope__reaches_the_author_unchanged(t *testing.T) {
 	plane := newControlPlane(t)
 	plane.refuse(scope, "web", permissionDenied(scope, "web"))
 	author := newAuthor(t, plane)
@@ -416,9 +417,9 @@ func TestFailureEnvelopeReachesTheAuthorUnchanged(t *testing.T) {
 	}
 }
 
-// TestRetryableFailureIsNotRetried checks that the flag survives decoding and
-// that the client still sends the write once.
-func TestRetryableFailureIsNotRetried(t *testing.T) {
+// TestRetryableFailure__is_not_retried checks that the flag survives decoding
+// and that the client still sends the write once.
+func TestRetryableFailure__is_not_retried(t *testing.T) {
 	plane := newControlPlane(t)
 	plane.refuse(scope, "web", writeFailed(scope, "web"))
 	author := newAuthor(t, plane)
@@ -439,9 +440,9 @@ func TestRetryableFailureIsNotRetried(t *testing.T) {
 	}
 }
 
-// TestListReturnsThePageTheAuthorAskedFor checks that the page parameters travel
-// as given and that the answer is that page, not a merged listing.
-func TestListReturnsThePageTheAuthorAskedFor(t *testing.T) {
+// TestList__returns_only_the_requested_page checks that the page parameters
+// travel as given and that the answer is that page, not a merged listing.
+func TestList__returns_only_the_requested_page(t *testing.T) {
 	plane := newControlPlane(t)
 	for _, name := range []string{"app-1", "app-2", "app-3", "app-4", "app-5"} {
 		plane.seed(scope, name, nil)
@@ -477,9 +478,9 @@ func TestListReturnsThePageTheAuthorAskedFor(t *testing.T) {
 	}
 }
 
-// TestListSendsTheAuthorsFilter checks that the filter is sent verbatim and that
-// the client invents no page limit of its own.
-func TestListSendsTheAuthorsFilter(t *testing.T) {
+// TestList__sends_the_authors_filter checks that the filter is sent verbatim and
+// that the client invents no page limit of its own.
+func TestList__sends_the_authors_filter(t *testing.T) {
 	plane := newControlPlane(t)
 	plane.seed(scope, "web", map[string]string{"tier": "web"})
 	plane.seed(scope, "db", map[string]string{"tier": "db"})
@@ -496,9 +497,9 @@ func TestListSendsTheAuthorsFilter(t *testing.T) {
 	}
 }
 
-// TestRepeatedWriteReachesTheControlPlaneTwice checks that the same write sent
-// twice is two requests and one object, as the control plane judges it.
-func TestRepeatedWriteReachesTheControlPlaneTwice(t *testing.T) {
+// TestCreate__sends_the_same_write_twice checks that the same write sent twice
+// is two requests and one object, as the control plane judges it.
+func TestCreate__sends_the_same_write_twice(t *testing.T) {
 	plane := newControlPlane(t)
 	author := newAuthor(t, plane)
 	object := application("web")
@@ -532,10 +533,10 @@ func TestRepeatedWriteReachesTheControlPlaneTwice(t *testing.T) {
 	}
 }
 
-// TestFailureEnvelopeWithADriftedFieldStillReachesTheAuthor checks that one
-// modeled field sent with another type does not cost the author the code, the
-// stage, the retryable flag, or the field set.
-func TestFailureEnvelopeWithADriftedFieldStillReachesTheAuthor(t *testing.T) {
+// TestFailureEnvelope__with_a_drifted_field_still_reaches_the_author checks that
+// one modeled field sent with another type does not cost the author the code,
+// the stage, the retryable flag, or the field set.
+func TestFailureEnvelope__with_a_drifted_field_still_reaches_the_author(t *testing.T) {
 	plane := newControlPlane(t)
 	body := []byte(`{"error":{"code":"conflict","message":"版本冲突","stage":"apply","retryable":true,"requiresUserAction":false,"sideEffects":"none","retryAfterSeconds":"30"}}`)
 	plane.refuseRaw(scope, "web", http.StatusConflict, body)
@@ -557,9 +558,10 @@ func TestFailureEnvelopeWithADriftedFieldStillReachesTheAuthor(t *testing.T) {
 	}
 }
 
-// TestUpdateCarriesTheAuthorsPrecondition checks that an update names the
-// object it read and sends the version as the entity-tag RFC 9110 requires.
-func TestUpdateCarriesTheAuthorsPrecondition(t *testing.T) {
+// TestUpdate__sends_the_resource_version_as_a_quoted_entity_tag checks that an
+// update names the object it read and sends the version as the entity-tag
+// RFC 9110 requires.
+func TestUpdate__sends_the_resource_version_as_a_quoted_entity_tag(t *testing.T) {
 	plane := newControlPlane(t)
 	plane.seed(scope, "web", nil)
 	author := newAuthor(t, plane)
@@ -587,9 +589,9 @@ func TestUpdateCarriesTheAuthorsPrecondition(t *testing.T) {
 	}
 }
 
-// TestDeleteCarriesTheAuthorsPrecondition checks that a removal sends the
-// author's version as an entity-tag and decodes the answer.
-func TestDeleteCarriesTheAuthorsPrecondition(t *testing.T) {
+// TestDelete__sends_the_resource_version_as_a_quoted_entity_tag checks that a
+// removal sends the author's version as an entity-tag and decodes the answer.
+func TestDelete__sends_the_resource_version_as_a_quoted_entity_tag(t *testing.T) {
 	plane := newControlPlane(t)
 	plane.seed(scope, "web", nil)
 	author := newAuthor(t, plane)
@@ -614,9 +616,9 @@ func TestDeleteCarriesTheAuthorsPrecondition(t *testing.T) {
 	}
 }
 
-// TestWriteWithoutAPreconditionSendsNone checks that an author who read no
-// version writes unconditionally and the client invents no If-Match.
-func TestWriteWithoutAPreconditionSendsNone(t *testing.T) {
+// TestWriteWithoutResourceVersion__sends_no_precondition checks that an author
+// who read no version writes unconditionally and the client invents no If-Match.
+func TestWriteWithoutResourceVersion__sends_no_precondition(t *testing.T) {
 	plane := newControlPlane(t)
 	plane.seed(scope, "web", nil)
 	author := newAuthor(t, plane)
@@ -632,9 +634,10 @@ func TestWriteWithoutAPreconditionSendsNone(t *testing.T) {
 	}
 }
 
-// TestStalePreconditionReachesTheAuthor checks that a stale version fails with
-// the control plane's conflict envelope, unchanged and sent once.
-func TestStalePreconditionReachesTheAuthor(t *testing.T) {
+// TestStalePrecondition__reaches_the_author_as_a_conflict checks that a stale
+// version fails with the control plane's conflict envelope, unchanged and sent
+// once.
+func TestStalePrecondition__reaches_the_author_as_a_conflict(t *testing.T) {
 	plane := newControlPlane(t)
 	plane.seed(scope, "web", nil)
 	author := newAuthor(t, plane)
@@ -646,6 +649,278 @@ func TestStalePreconditionReachesTheAuthor(t *testing.T) {
 	}
 	if got := plane.objectCount(); got != 1 {
 		t.Errorf("the control plane holds %d objects after the refused update, want the original 1", got)
+	}
+}
+
+// TestNew__rejects_a_base_url_without_a_scheme_or_host checks that a base URL
+// the client cannot address a control plane with is refused when the client is
+// built, not on the first call.
+func TestNew__rejects_a_base_url_without_a_scheme_or_host(t *testing.T) {
+	for _, baseURL := range []string{"", "   ", "control-plane.example.com", "https://", "/api/v1", "://bad"} {
+		if resolved, err := client.New(baseURL); err == nil {
+			t.Errorf("New(%q) returned %v, want an error for a base URL with no scheme or host", baseURL, resolved)
+		}
+	}
+}
+
+// TestNew__trims_trailing_slashes checks that the path a call addresses has no
+// doubled separator whatever padding the author put on the base URL.
+func TestNew__trims_trailing_slashes(t *testing.T) {
+	plane := newControlPlane(t)
+	plane.seed(scope, "web", nil)
+	author, err := client.New("  " + plane.url + "///  ")
+	if err != nil {
+		t.Fatalf("build client: %v", err)
+	}
+
+	if _, err := author.Get(context.Background(), kind, scope, "web"); err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if got, want := plane.requestAt(t, 0).Path, resourcePath+"/web"; got != want {
+		t.Errorf("request path = %q, want %q", got, want)
+	}
+}
+
+// countingTransport counts the requests a client sends and hands them to the
+// next transport.
+type countingTransport struct {
+	next  http.RoundTripper
+	mu    sync.Mutex
+	calls int
+}
+
+// RoundTrip counts one request and delegates it.
+func (t *countingTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	t.mu.Lock()
+	t.calls++
+	t.mu.Unlock()
+	return t.next.RoundTrip(request)
+}
+
+// TestWithHTTPClient__is_used_for_requests checks that the HTTP client the
+// author supplied sends the call.
+func TestWithHTTPClient__is_used_for_requests(t *testing.T) {
+	plane := newControlPlane(t)
+	plane.seed(scope, "web", nil)
+	transport := &countingTransport{next: http.DefaultTransport}
+	author, err := client.New(plane.url, client.WithHTTPClient(&http.Client{Transport: transport}))
+	if err != nil {
+		t.Fatalf("build client: %v", err)
+	}
+
+	if _, err := author.Get(context.Background(), kind, scope, "web"); err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if transport.calls != 1 {
+		t.Errorf("the supplied HTTP client sent %d requests, want 1", transport.calls)
+	}
+}
+
+// TestWithHeader__is_sent_on_every_request checks that a header the author
+// configured reaches the control plane.
+func TestWithHeader__is_sent_on_every_request(t *testing.T) {
+	plane := newControlPlane(t)
+	plane.seed(scope, "web", nil)
+	author, err := client.New(plane.url, client.WithHeader("X-Session", "session-1"))
+	if err != nil {
+		t.Fatalf("build client: %v", err)
+	}
+
+	if _, err := author.Get(context.Background(), kind, scope, "web"); err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if _, err := author.List(context.Background(), kind, client.ListOptions{Namespace: scope}); err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	for index := 0; index < plane.callCount(); index++ {
+		if got := plane.requestAt(t, index).Header.Get("X-Session"); got != "session-1" {
+			t.Errorf("call %d sent X-Session %q, want session-1", index, got)
+		}
+	}
+}
+
+// TestFailure__keeps_the_status_and_body_when_the_answer_is_not_the_envelope
+// checks that a non-2xx answer the client cannot decode still reaches the author
+// with the status and the bytes the control plane wrote.
+func TestFailure__keeps_the_status_and_body_when_the_answer_is_not_the_envelope(t *testing.T) {
+	body := []byte(`<html><body>upstream unavailable</body></html>`)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(server.Close)
+	author, err := client.New(server.URL)
+	if err != nil {
+		t.Fatalf("build client: %v", err)
+	}
+
+	_, err = author.List(context.Background(), kind, client.ListOptions{})
+	var apiErr *client.APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("author got %v, want an APIError carrying the status and the bytes", err)
+	}
+	if apiErr.StatusCode != http.StatusBadGateway {
+		t.Errorf("status = %d, want the control plane's %d", apiErr.StatusCode, http.StatusBadGateway)
+	}
+	if !bytes.Equal(apiErr.Raw, body) {
+		t.Errorf("raw body = %s, want the bytes the control plane wrote %s", apiErr.Raw, body)
+	}
+	if apiErr.Fields != nil {
+		t.Errorf("author's field set = %v, want none: the answer was not the envelope", apiErr.Fields)
+	}
+}
+
+// TestAPIError__renders_code_and_message checks the text an author sees for a
+// decoded envelope.
+func TestAPIError__renders_code_and_message(t *testing.T) {
+	err := &client.APIError{StatusCode: http.StatusConflict, Code: "conflict", Message: "资源版本已变化"}
+	if got, want := err.Error(), "conflict: 资源版本已变化"; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+}
+
+// TestAPIError__falls_back_to_the_status_when_code_is_empty checks that an
+// answer the client could not decode still reads as a control plane failure.
+func TestAPIError__falls_back_to_the_status_when_code_is_empty(t *testing.T) {
+	err := &client.APIError{StatusCode: http.StatusBadGateway}
+	if got, want := err.Error(), "client: control plane answered 502"; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+}
+
+// TestList__sends_only_the_parameters_the_author_set checks that every optional
+// paging and lookup parameter travels when set and none is invented.
+func TestList__sends_only_the_parameters_the_author_set(t *testing.T) {
+	plane := newControlPlane(t)
+	for _, name := range []string{"app-1", "app-2", "app-3"} {
+		plane.seed(scope, name, nil)
+	}
+	author := newAuthor(t, plane)
+	cursor := encodeCursor(scope + "/app-1")
+
+	page, err := author.List(context.Background(), kind, client.ListOptions{
+		Namespace:  scope,
+		APIVersion: kernelGroup + "/v1beta1",
+		TargetApp:  "web",
+		Limit:      2,
+		Continue:   cursor,
+	})
+	if err != nil {
+		t.Fatalf("list with every option: %v", err)
+	}
+	assertNames(t, page.Items, "app-2", "app-3")
+	assertQuery(t, plane, 0, map[string]string{
+		"namespace":  scope,
+		"apiVersion": kernelGroup + "/v1beta1",
+		"targetApp":  "web",
+		"limit":      "2",
+		"continue":   cursor,
+	})
+
+	if _, err := author.List(context.Background(), kind, client.ListOptions{Namespace: scope}); err != nil {
+		t.Fatalf("list with no options: %v", err)
+	}
+	assertQuery(t, plane, 1, map[string]string{"namespace": scope})
+}
+
+// TestGet__sends_the_namespace_query checks that a single-object read names its
+// namespace, so the control plane resolves the same scope the author did.
+func TestGet__sends_the_namespace_query(t *testing.T) {
+	plane := newControlPlane(t)
+	plane.seed(scope, "web", nil)
+	author := newAuthor(t, plane)
+
+	if _, err := author.Get(context.Background(), kind, scope, "web"); err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	request := plane.requestAt(t, 0)
+	if request.Method != http.MethodGet || request.Path != resourcePath+"/web" {
+		t.Errorf("get reached the control plane as %s %s, want GET %s/web", request.Method, request.Path, resourcePath)
+	}
+	assertQuery(t, plane, 0, map[string]string{"namespace": scope})
+}
+
+// TestCreate__sends_the_namespace_query_and_json_content_type checks that a
+// write names its namespace and declares the body it submits.
+func TestCreate__sends_the_namespace_query_and_json_content_type(t *testing.T) {
+	plane := newControlPlane(t)
+	author := newAuthor(t, plane)
+	object := application("web")
+
+	if _, err := author.Create(context.Background(), kind, scope, object); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	request := plane.requestAt(t, 0)
+	if request.Method != http.MethodPost || request.Path != resourcePath {
+		t.Errorf("create reached the control plane as %s %s, want POST %s", request.Method, request.Path, resourcePath)
+	}
+	assertQuery(t, plane, 0, map[string]string{"namespace": scope})
+	if got := request.Header.Get("Content-Type"); got != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", got)
+	}
+	if !reflect.DeepEqual(request.Body, object) {
+		t.Errorf("submitted object = %v, want %v", request.Body, object)
+	}
+}
+
+// TestUpdateAndDelete__without_a_resource_version_send_no_precondition checks
+// that an author who read no version writes unconditionally whichever write
+// method is used.
+func TestUpdateAndDelete__without_a_resource_version_send_no_precondition(t *testing.T) {
+	plane := newControlPlane(t)
+	plane.seed(scope, "web", nil)
+	author := newAuthor(t, plane)
+	object := application("web")
+	object["spec"] = map[string]any{"marker": "unconditional"}
+
+	if _, err := author.Update(context.Background(), kind, scope, "web", object, ""); err != nil {
+		t.Fatalf("update without a resource version: %v", err)
+	}
+	if values, found := plane.requestAt(t, 0).Header["If-Match"]; found {
+		t.Errorf("update without a resource version sent If-Match %q, want none", values)
+	}
+	if _, err := author.Delete(context.Background(), kind, scope, "web", ""); err != nil {
+		t.Fatalf("delete without a resource version: %v", err)
+	}
+	if values, found := plane.requestAt(t, 1).Header["If-Match"]; found {
+		t.Errorf("delete without a resource version sent If-Match %q, want none", values)
+	}
+	if got := plane.objectCount(); got != 0 {
+		t.Errorf("the control plane holds %d objects after the delete, want 0", got)
+	}
+}
+
+// TestCreate__reports_an_object_it_cannot_encode checks that a submitted object
+// the client cannot turn into JSON fails before any request is sent.
+func TestCreate__reports_an_object_it_cannot_encode(t *testing.T) {
+	plane := newControlPlane(t)
+	author := newAuthor(t, plane)
+
+	if _, err := author.Create(context.Background(), kind, scope, map[string]any{"bad": make(chan int)}); err == nil {
+		t.Fatalf("create of an unencodable object returned no error")
+	}
+	if got := plane.callCount(); got != 0 {
+		t.Errorf("an unencodable object reached the control plane %d times, want 0", got)
+	}
+}
+
+// TestList__reports_an_answer_it_cannot_decode checks that a 2xx answer whose
+// body is not the expected shape reaches the author as an error instead of a
+// silent zero page.
+func TestList__reports_an_answer_it_cannot_decode(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items": "not a list"}`))
+	}))
+	t.Cleanup(server.Close)
+	author, err := client.New(server.URL)
+	if err != nil {
+		t.Fatalf("build client: %v", err)
+	}
+
+	if _, err := author.List(context.Background(), kind, client.ListOptions{}); err == nil {
+		t.Fatalf("list of an undecodable answer returned no error")
 	}
 }
 

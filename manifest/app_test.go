@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tsic404/kos-sdk/internal/sdktest"
 	"github.com/tsic404/kos-sdk/manifest"
-	"github.com/tsic404/kos-sdk/tests/acceptance/fixtures"
 	"github.com/tsic404/kos-sdk/validate"
 )
 
@@ -19,8 +19,8 @@ func hasIssue(issues []validate.Issue, path string, code validate.Code) bool {
 	return false
 }
 
-func TestPresentNullIsNotAMissingField(t *testing.T) {
-	app := fixtures.MinimalApp()
+func TestValidateApp__present_null_is_not_a_missing_field(t *testing.T) {
+	app := sdktest.MinimalApp()
 	app["window"] = nil
 
 	result := manifest.ValidateAppManifest(app)
@@ -35,8 +35,8 @@ func TestPresentNullIsNotAMissingField(t *testing.T) {
 	}
 }
 
-func TestOptionalFieldPresentNullIsInvalid(t *testing.T) {
-	app := fixtures.MinimalApp()
+func TestValidateApp__optional_field_present_null_is_invalid(t *testing.T) {
+	app := sdktest.MinimalApp()
 	app["deepLinks"] = nil
 
 	result := manifest.ValidateAppManifest(app)
@@ -48,8 +48,8 @@ func TestOptionalFieldPresentNullIsInvalid(t *testing.T) {
 	}
 }
 
-func TestEntryWithCredentialsIsRejected(t *testing.T) {
-	app := fixtures.MinimalApp()
+func TestValidateApp__rejects_an_entry_with_credentials(t *testing.T) {
+	app := sdktest.MinimalApp()
 	app["entry"] = "https://user:password@app.kos.example/"
 
 	result := manifest.ValidateAppManifest(app)
@@ -61,7 +61,7 @@ func TestEntryWithCredentialsIsRejected(t *testing.T) {
 	}
 }
 
-func TestNumericFieldsAcceptGoNumericTypes(t *testing.T) {
+func TestValidateApp__accepts_go_numeric_types(t *testing.T) {
 	forms := map[string]any{
 		"int":         1024,
 		"int64":       int64(1024),
@@ -71,7 +71,7 @@ func TestNumericFieldsAcceptGoNumericTypes(t *testing.T) {
 	}
 	for name, width := range forms {
 		t.Run(name, func(t *testing.T) {
-			app := fixtures.MinimalApp()
+			app := sdktest.MinimalApp()
 			app["window"].(map[string]any)["width"] = width
 
 			result := manifest.ValidateAppManifest(app)
@@ -85,8 +85,8 @@ func TestNumericFieldsAcceptGoNumericTypes(t *testing.T) {
 	}
 }
 
-func TestNonNumericWidthReportsItsType(t *testing.T) {
-	app := fixtures.MinimalApp()
+func TestValidateApp__reports_the_type_of_a_non_numeric_width(t *testing.T) {
+	app := sdktest.MinimalApp()
 	app["window"].(map[string]any)["width"] = "1024"
 
 	result := manifest.ValidateAppManifest(app)

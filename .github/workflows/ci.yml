@@ -33,8 +33,16 @@ jobs:
       - name: Format and vet
         run: make lint
 
-      - name: Unit and acceptance tests
+      - name: Unit tests
         run: make test
 
-      - name: Acceptance suite
-        run: make acceptance
+      - name: Coverage gate
+        run: make cover
+
+      - name: Upload coverage profile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-profile
+          path: coverage.out
+          retention-days: 7

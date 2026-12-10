@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tsic404/kos-sdk/internal/sdktest"
 	"github.com/tsic404/kos-sdk/localcheck"
-	"github.com/tsic404/kos-sdk/tests/acceptance/fixtures"
 )
 
 // renderedStatuses maps each case row of a rendered report to the status it was
@@ -25,8 +25,8 @@ func renderedStatuses(rendered string) map[string]string {
 	return found
 }
 
-func TestReportRendersGroupsAndSeparatesFailedFromNotRun(t *testing.T) {
-	set := fixtures.SuiteCaseSet(map[string]localcheck.Outcome{
+func TestReport__separates_failed_from_not_run(t *testing.T) {
+	set := sdktest.SuiteCaseSet(map[string]localcheck.Outcome{
 		"CONF-TC-3": {Status: localcheck.StatusFailed, Detail: "asset digest changed after packing"},
 		"CONF-TC-4": {Status: localcheck.StatusNotRun, Detail: "no installed app on this machine"},
 	})
@@ -69,8 +69,8 @@ func TestReportRendersGroupsAndSeparatesFailedFromNotRun(t *testing.T) {
 	}
 }
 
-func TestReportRendersACleanRunWithoutFailures(t *testing.T) {
-	set := fixtures.SuiteCaseSet(nil)
+func TestReport__renders_a_clean_run_without_failures(t *testing.T) {
+	set := sdktest.SuiteCaseSet(nil)
 	report, err := localcheck.Run(set, set.Digest())
 	if err != nil {
 		t.Fatalf("run the case set: %v", err)

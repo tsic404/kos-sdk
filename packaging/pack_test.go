@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tsic404/kos-sdk/internal/sdktest"
 	"github.com/tsic404/kos-sdk/packaging"
-	"github.com/tsic404/kos-sdk/tests/acceptance/fixtures"
 	"github.com/tsic404/kos-sdk/validate"
 )
 
@@ -31,8 +31,8 @@ func hasIssue(issues []validate.Issue, path string, code validate.Code) bool {
 	return false
 }
 
-func TestPackRejectsInvalidDeclaration(t *testing.T) {
-	declaration := fixtures.MinimalPageExtension()
+func TestPack__rejects_an_invalid_declaration(t *testing.T) {
+	declaration := sdktest.MinimalPageExtension()
 	delete(declaration, "identifier")
 
 	pkg, archive, err := packaging.Pack(declaration, nil)
@@ -48,7 +48,7 @@ func TestPackRejectsInvalidDeclaration(t *testing.T) {
 	}
 }
 
-func TestPackRejectsUnusableAssetPaths(t *testing.T) {
+func TestPack__rejects_unusable_asset_paths(t *testing.T) {
 	cases := []struct {
 		name   string
 		assets []packaging.Asset
@@ -68,7 +68,7 @@ func TestPackRejectsUnusableAssetPaths(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			_, archive, err := packaging.Pack(fixtures.ThirdPartyExtension(), testCase.assets)
+			_, archive, err := packaging.Pack(sdktest.ThirdPartyExtension(), testCase.assets)
 			var invalid *validate.InvalidError
 			if !errors.As(err, &invalid) {
 				t.Fatalf("asset set error = %v, want a rejection", err)
@@ -84,8 +84,8 @@ func TestPackRejectsUnusableAssetPaths(t *testing.T) {
 	}
 }
 
-func TestPackRejectsIconAssetThePackageDoesNotCarry(t *testing.T) {
-	_, archive, err := packaging.Pack(fixtures.MinimalWindowApp(), []packaging.Asset{
+func TestPack__rejects_an_icon_the_package_does_not_carry(t *testing.T) {
+	_, archive, err := packaging.Pack(sdktest.MinimalWindowApp(), []packaging.Asset{
 		{Path: "assets/app.html", Content: []byte("<!doctype html>")},
 	})
 	var invalid *validate.InvalidError
@@ -100,8 +100,8 @@ func TestPackRejectsIconAssetThePackageDoesNotCarry(t *testing.T) {
 	}
 }
 
-func TestPackIsDeterministic(t *testing.T) {
-	declaration := fixtures.ThirdPartyExtension()
+func TestPack__same_input_yields_the_same_bytes(t *testing.T) {
+	declaration := sdktest.ThirdPartyExtension()
 	first := []packaging.Asset{
 		{Path: "assets/index.html", Content: []byte("<html></html>")},
 		{Path: "assets/notes.js", Content: []byte("export {}")},
@@ -124,8 +124,8 @@ func TestPackIsDeterministic(t *testing.T) {
 	}
 }
 
-func TestDigestCoversManifestAndEveryAsset(t *testing.T) {
-	declaration := fixtures.SystemApp()
+func TestDigest__covers_the_manifest_and_every_asset(t *testing.T) {
+	declaration := sdktest.SystemApp()
 	base, _, err := packaging.Pack(declaration, systemAssets())
 	if err != nil {
 		t.Fatalf("pack: %v", err)
@@ -139,7 +139,7 @@ func TestDigestCoversManifestAndEveryAsset(t *testing.T) {
 		t.Fatal("changing an asset left the digest unchanged")
 	}
 
-	changedDeclaration := fixtures.SystemApp()
+	changedDeclaration := sdktest.SystemApp()
 	changedDeclaration["version"] = "1.0.1"
 	if pkg, _, err := packaging.Pack(changedDeclaration, systemAssets()); err != nil {
 		t.Fatalf("pack changed declaration: %v", err)
@@ -155,8 +155,8 @@ func TestDigestCoversManifestAndEveryAsset(t *testing.T) {
 	}
 }
 
-func TestVerifyAcceptsTheBuiltPackage(t *testing.T) {
-	built, archive, err := packaging.Pack(fixtures.MinimalWindowApp(), systemAssets())
+func TestVerify__accepts_the_built_package(t *testing.T) {
+	built, archive, err := packaging.Pack(sdktest.MinimalWindowApp(), systemAssets())
 	if err != nil {
 		t.Fatalf("pack: %v", err)
 	}
@@ -173,8 +173,8 @@ func TestVerifyAcceptsTheBuiltPackage(t *testing.T) {
 	}
 }
 
-func TestVerifyRejectsAnotherDigest(t *testing.T) {
-	_, archive, err := packaging.Pack(fixtures.MinimalWindowApp(), systemAssets())
+func TestVerify__rejects_another_digest(t *testing.T) {
+	_, archive, err := packaging.Pack(sdktest.MinimalWindowApp(), systemAssets())
 	if err != nil {
 		t.Fatalf("pack: %v", err)
 	}
@@ -185,13 +185,13 @@ func TestVerifyRejectsAnotherDigest(t *testing.T) {
 	}
 }
 
-func TestVerifyRejectsTamperedContent(t *testing.T) {
-	_, archive, err := packaging.Pack(fixtures.MinimalWindowApp(), systemAssets())
+func TestVerify__rejects_tampered_content(t *testing.T) {
+	_, archive, err := packaging.Pack(sdktest.MinimalWindowApp(), systemAssets())
 	if err != nil {
 		t.Fatalf("pack: %v", err)
 	}
 
-	tampered := rewriteArchive(t, archive, func(entries []fixtures.Entry) []fixtures.Entry {
+	tampered := rewriteArchive(t, archive, func(entries []sdktest.Entry) []sdktest.Entry {
 		for index, entry := range entries {
 			if entry.Name == "assets/app.html" {
 				entries[index].Content = []byte("<script>alert(1)</script>")
@@ -204,22 +204,22 @@ func TestVerifyRejectsTamperedContent(t *testing.T) {
 	}
 }
 
-func TestVerifyRejectsUndeclaredEntry(t *testing.T) {
-	_, archive, err := packaging.Pack(fixtures.MinimalWindowApp(), systemAssets())
+func TestVerify__rejects_an_undeclared_entry(t *testing.T) {
+	_, archive, err := packaging.Pack(sdktest.MinimalWindowApp(), systemAssets())
 	if err != nil {
 		t.Fatalf("pack: %v", err)
 	}
 
-	extra := rewriteArchive(t, archive, func(entries []fixtures.Entry) []fixtures.Entry {
-		return append(entries, fixtures.Entry{Name: "notes.txt", Content: []byte("undeclared")})
+	extra := rewriteArchive(t, archive, func(entries []sdktest.Entry) []sdktest.Entry {
+		return append(entries, sdktest.Entry{Name: "notes.txt", Content: []byte("undeclared")})
 	})
 	if _, err := packaging.Verify(extra, ""); !errors.Is(err, packaging.ErrUndeclaredEntry) {
 		t.Fatalf("verify package with an undeclared entry = %v, want ErrUndeclaredEntry", err)
 	}
 }
 
-func TestVerifyAcceptsThePromisedDigestInAnyCase(t *testing.T) {
-	built, archive, err := packaging.Pack(fixtures.MinimalWindowApp(), systemAssets())
+func TestVerify__accepts_the_promised_digest_in_any_case(t *testing.T) {
+	built, archive, err := packaging.Pack(sdktest.MinimalWindowApp(), systemAssets())
 	if err != nil {
 		t.Fatalf("pack: %v", err)
 	}
@@ -230,8 +230,8 @@ func TestVerifyAcceptsThePromisedDigestInAnyCase(t *testing.T) {
 	}
 }
 
-func TestVerifyRejectsMalformedPromisedDigest(t *testing.T) {
-	_, archive, err := packaging.Pack(fixtures.MinimalWindowApp(), systemAssets())
+func TestVerify__rejects_a_malformed_promised_digest(t *testing.T) {
+	_, archive, err := packaging.Pack(sdktest.MinimalWindowApp(), systemAssets())
 	if err != nil {
 		t.Fatalf("pack: %v", err)
 	}
@@ -244,14 +244,14 @@ func TestVerifyRejectsMalformedPromisedDigest(t *testing.T) {
 func packageWithAssets(t *testing.T, extra ...packaging.Asset) (packaging.Package, []byte) {
 	t.Helper()
 	assets := append(systemAssets(), extra...)
-	built, archive, err := packaging.Pack(fixtures.MinimalWindowApp(), assets)
+	built, archive, err := packaging.Pack(sdktest.MinimalWindowApp(), assets)
 	if err != nil {
 		t.Fatalf("pack: %v", err)
 	}
 	return built, archive
 }
 
-func TestVerifyRefusesAValidPackageOverTheByteBudget(t *testing.T) {
+func TestVerify__refuses_a_package_over_the_byte_budget(t *testing.T) {
 	built, archive := packageWithAssets(t, packaging.Asset{
 		Path:    "assets/bundle.bin",
 		Content: make([]byte, 4<<20),
@@ -276,7 +276,7 @@ func TestVerifyRefusesAValidPackageOverTheByteBudget(t *testing.T) {
 	}
 }
 
-func TestVerifyRefusesAValidPackageOverTheEntryBudget(t *testing.T) {
+func TestVerify__refuses_a_package_over_the_entry_budget(t *testing.T) {
 	extra := make([]packaging.Asset, 0, 7)
 	for index := range 7 {
 		extra = append(extra, packaging.Asset{
@@ -303,7 +303,7 @@ func TestVerifyRefusesAValidPackageOverTheEntryBudget(t *testing.T) {
 	}
 }
 
-func TestVerifyAcceptsAValidPackageUnderAnUnboundedBudget(t *testing.T) {
+func TestVerify__accepts_a_package_under_an_unbounded_budget(t *testing.T) {
 	built, archive := packageWithAssets(t)
 
 	limits := packaging.Limits{Entries: math.MaxInt32, UncompressedBytes: math.MaxInt64}
@@ -314,24 +314,24 @@ func TestVerifyAcceptsAValidPackageUnderAnUnboundedBudget(t *testing.T) {
 
 // rewriteArchive rebuilds an archive from its entries so a case can present the
 // install path with content the packer would never produce.
-func rewriteArchive(t *testing.T, archive []byte, mutate func([]fixtures.Entry) []fixtures.Entry) []byte {
+func rewriteArchive(t *testing.T, archive []byte, mutate func([]sdktest.Entry) []sdktest.Entry) []byte {
 	t.Helper()
-	entries, err := fixtures.ReadArchive(archive)
+	entries, err := sdktest.ReadArchive(archive)
 	if err != nil {
 		t.Fatalf("read archive: %v", err)
 	}
-	rebuilt, err := fixtures.WriteArchive(mutate(entries))
+	rebuilt, err := sdktest.WriteArchive(mutate(entries))
 	if err != nil {
 		t.Fatalf("write archive: %v", err)
 	}
 	return rebuilt
 }
 
-// TestPackKeepsTheDeclaredWriterSetForms checks that packing neither invents a
+// TestPack__keeps_the_declared_writer_set_forms checks that packing neither invents a
 // writer set nor folds a declared empty one into an absent key (KOSD-C-18,
 // KOSD-C-59): the manifest the package carries keeps the key exactly as the
 // author declared it.
-func TestPackKeepsTheDeclaredWriterSetForms(t *testing.T) {
+func TestPack__keeps_the_declared_writer_set_forms(t *testing.T) {
 	for _, testCase := range []struct {
 		name   string
 		roles  []any
@@ -343,7 +343,7 @@ func TestPackKeepsTheDeclaredWriterSetForms(t *testing.T) {
 		{name: "absent", absent: true},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			declaration := fixtures.MinimalExtension()
+			declaration := sdktest.MinimalExtension()
 			first := declaration["permissions"].([]any)[0].(map[string]any)
 			if testCase.absent {
 				delete(first, "objectWriters")
@@ -360,11 +360,11 @@ func TestPackKeepsTheDeclaredWriterSetForms(t *testing.T) {
 				t.Fatalf("validated writer set is nil = %v, want absent = %v", declared == nil, testCase.absent)
 			}
 
-			entries, err := fixtures.ReadArchive(archive)
+			entries, err := sdktest.ReadArchive(archive)
 			if err != nil {
 				t.Fatalf("read archive: %v", err)
 			}
-			entry, ok := fixtures.Find(entries, packaging.ManifestEntry)
+			entry, ok := sdktest.Find(entries, packaging.ManifestEntry)
 			if !ok {
 				t.Fatal("the archive carries no manifest")
 			}
@@ -391,18 +391,18 @@ func TestPackKeepsTheDeclaredWriterSetForms(t *testing.T) {
 	}
 }
 
-// TestPack__CarriesTheReferenceDeclarationForm keeps both reference forms an
+// TestPack__carries_the_reference_declaration_form keeps both reference forms an
 // author may declare: an entry naming its class reaches the artifact as the
 // object form, and the path-only form already-published packages carry keeps
 // its string so a re-pack stays byte-identical (KOSD-C-98).
-func TestPack__CarriesTheReferenceDeclarationForm(t *testing.T) {
+func TestPack__carries_the_reference_declaration_form(t *testing.T) {
 	forms := map[string]any{
 		"object form": map[string]any{"path": "spec.applicationRef", "group": "kos.tsic.top", "kind": "Application"},
 		"path only":   "spec.applicationRef",
 	}
 	for name, entry := range forms {
 		t.Run(name, func(t *testing.T) {
-			declaration := fixtures.MinimalExtension()
+			declaration := sdktest.MinimalExtension()
 			classes := declaration["contributions"].(map[string]any)["objectClasses"].([]any)
 			classes[0].(map[string]any)["references"] = []any{entry}
 
