@@ -1,4 +1,4 @@
-package sdktc3
+package app_test
 
 import (
 	"encoding/json"
@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/tsic404/kos-sdk/app"
+	"github.com/tsic404/kos-sdk/internal/sdktest"
 	"github.com/tsic404/kos-sdk/manifest"
-	"github.com/tsic404/kos-sdk/tests/acceptance/fixtures"
 )
 
 // consoleInitJSON is the init message the delivered console posts. Its shape is
@@ -28,7 +28,10 @@ func consoleIsInit(wire map[string]any) bool {
 	return ok && token != ""
 }
 
-func TestConsoleShapedInitIsAccepted(t *testing.T) {
+// TestInitWire__console_shaped_init_is_accepted (SDK-TC-3): the init frame the
+// console actually posts is accepted with its token, theme, expiry and
+// capabilities.
+func TestInitWire__console_shaped_init_is_accepted(t *testing.T) {
 	var data any
 	if err := json.Unmarshal([]byte(consoleInitJSON), &data); err != nil {
 		t.Fatalf("read the console's init: %v", err)
@@ -58,12 +61,11 @@ func TestConsoleShapedInitIsAccepted(t *testing.T) {
 	}
 }
 
-// TestManifestUsesTheConsoleFilePermission proves the input side uses the same
-// wire name as the handshake output: an App declaring the console's
-// `file-picker` is valid, and the old `file-selection` name is not a permission
-// the console could ever grant.
-func TestManifestUsesTheConsoleFilePermission(t *testing.T) {
-	declaration := fixtures.MinimalApp()
+// TestManifest__uses_the_console_file_permission_name (SDK-TC-3): the input
+// side uses the handshake output's wire name: `file-picker` is valid and the
+// old `file-selection` name is not a permission the console could ever grant.
+func TestManifest__uses_the_console_file_permission_name(t *testing.T) {
+	declaration := sdktest.MinimalApp()
 	declaration["permissions"] = []any{"file-picker"}
 	accepted := manifest.ValidateAppManifest(declaration)
 	if !accepted.OK() {
@@ -79,7 +81,10 @@ func TestManifestUsesTheConsoleFilePermission(t *testing.T) {
 	}
 }
 
-func TestHandshakeAnswerUsesConsoleWire(t *testing.T) {
+// TestInitWire__matches_the_console_handshake_shape (SDK-TC-3): the handshake
+// answer fields are exactly the console's init shape: a string token, a string
+// theme, a top-level timestamp and nothing else.
+func TestInitWire__matches_the_console_handshake_shape(t *testing.T) {
 	declared := validApp(t).Permissions
 	granted := []manifest.Permission{manifest.PermissionExternalLink}
 	host := newHost(t, tokenFor(granted...), declared, granted)

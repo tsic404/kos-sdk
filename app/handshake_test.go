@@ -1,8 +1,8 @@
-// Package sdktc3 verifies the application interface: a valid App completes the
-// KOSD-C-75 handshake, an App whose permission name is outside the fixed set is
-// rejected before an artifact exists, and the SDK's exported surface has no
-// entry point that reads a console session (SDK-AC-3, SDK-TC-3, P1).
-package sdktc3
+// Package app_test verifies the application interface: a valid App completes
+// the KOSD-C-75 handshake, an App whose permission name is outside the fixed
+// set is rejected before an artifact exists, and the SDK's exported surface has
+// no entry point that reads a console session (SDK-AC-3, SDK-TC-3).
+package app_test
 
 import (
 	"encoding/json"
@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/tsic404/kos-sdk/app"
+	"github.com/tsic404/kos-sdk/internal/sdktest"
 	"github.com/tsic404/kos-sdk/manifest"
-	"github.com/tsic404/kos-sdk/tests/acceptance/fixtures"
 	"github.com/tsic404/kos-sdk/validate"
 )
 
@@ -31,7 +31,7 @@ func clock() time.Time { return now }
 // below runs on the permission list the App actually declares.
 func validApp(t *testing.T) manifest.AppManifest {
 	t.Helper()
-	result := manifest.ValidateAppManifest(fixtures.MinimalApp())
+	result := manifest.ValidateAppManifest(sdktest.MinimalApp())
 	if !result.OK() {
 		t.Fatalf("fixture App rejected: %v", result.Issues)
 	}
@@ -102,7 +102,10 @@ func jsonKeys(t *testing.T, value any) []string {
 	return keys
 }
 
-func TestValidAppCompletesHandshake(t *testing.T) {
+// TestHandshake__delivers_init_once (SDK-TC-3): a ready from the embedded
+// window is answered once with the token, theme, capabilities and expiry, and
+// the app side accepts exactly one matching init.
+func TestHandshake__delivers_init_once(t *testing.T) {
 	declared := validApp(t).Permissions
 	granted := []manifest.Permission{manifest.PermissionExternalLink}
 
@@ -163,7 +166,10 @@ func TestValidAppCompletesHandshake(t *testing.T) {
 	}
 }
 
-func TestUndeclaredPermissionIsNotAvailable(t *testing.T) {
+// TestHandshake__undeclared_permission_is_not_available (SDK-TC-3): a granted
+// permission the manifest does not declare is not a capability, and a token
+// binding it is rejected before a handshake exists.
+func TestHandshake__undeclared_permission_is_not_available(t *testing.T) {
 	declared := validApp(t).Permissions
 	granted := []manifest.Permission{manifest.PermissionClipboardRead, manifest.PermissionNotifications}
 
@@ -195,8 +201,11 @@ func TestUndeclaredPermissionIsNotAvailable(t *testing.T) {
 	}
 }
 
-func TestPermissionOutsideFixedSetIsRejected(t *testing.T) {
-	declaration := fixtures.MinimalApp()
+// TestHandshake__permission_outside_the_fixed_set_is_rejected (SDK-TC-3): the
+// manifest check reports the offending entry and produces no artifact, and the
+// handshake refuses the same name.
+func TestHandshake__permission_outside_the_fixed_set_is_rejected(t *testing.T) {
+	declaration := sdktest.MinimalApp()
 	declaration["permissions"] = []any{"clipboard-read", "camera"}
 
 	result := manifest.ValidateAppManifest(declaration)
@@ -233,7 +242,10 @@ func TestPermissionOutsideFixedSetIsRejected(t *testing.T) {
 	}
 }
 
-func TestMessagesFromAnotherOriginOrWindowAreIgnored(t *testing.T) {
+// TestHost__ignores_another_origin_or_window (SDK-TC-3): the host answers only
+// the ready of its own window from its own origin, and the window accepts only
+// the init of its embedding window from the console's origin.
+func TestHost__ignores_another_origin_or_window(t *testing.T) {
 	declared := validApp(t).Permissions
 	granted := []manifest.Permission{manifest.PermissionExternalLink}
 	host := newHost(t, tokenFor(granted...), declared, granted)
@@ -299,8 +311,10 @@ func TestMessagesFromAnotherOriginOrWindowAreIgnored(t *testing.T) {
 	}
 }
 
-func TestHostRefusesWildcardTargetOrigin(t *testing.T) {
-	for _, entry := range []string{"*", "http://files.apps.kos.example", "https://user:pass@files.apps.kos.example"} {
+// TestHost__refuses_a_non_https_or_credential_bearing_entry (SDK-TC-3): the
+// handshake never uses a wildcard, a non-https or a credential-bearing origin.
+func TestHost__refuses_a_non_https_or_credential_bearing_entry(t *testing.T) {
+	for _, entry := range []string{"*", "http://files.apps.kos.example", "https://user:secret@files.apps.kos.example"} {
 		if _, err := app.NewHost(app.HostConfig{
 			AppID:    "files",
 			Entry:    entry,
@@ -317,7 +331,10 @@ func TestHostRefusesWildcardTargetOrigin(t *testing.T) {
 	}
 }
 
-func TestDefaultPortIsDroppedFromOrigin(t *testing.T) {
+// TestOrigin__drops_the_default_https_port (SDK-TC-3): an origin written with
+// the default https port still matches the browser's portless origin, while a
+// non-default port stays part of the origin.
+func TestOrigin__drops_the_default_https_port(t *testing.T) {
 	declared := validApp(t).Permissions
 	granted := []manifest.Permission{manifest.PermissionExternalLink}
 
@@ -385,8 +402,11 @@ func TestDefaultPortIsDroppedFromOrigin(t *testing.T) {
 	}
 }
 
-func TestHandshakeWithNoPermissions(t *testing.T) {
-	declaration := fixtures.MinimalApp()
+// TestHandshake__zero_permissions_yields_an_empty_capability_array (SDK-TC-3):
+// a handshake without permissions produces a JSON empty array, not null, that
+// survives a round trip and grants nothing.
+func TestHandshake__zero_permissions_yields_an_empty_capability_array(t *testing.T) {
+	declaration := sdktest.MinimalApp()
 	declaration["permissions"] = []any{}
 	result := manifest.ValidateAppManifest(declaration)
 	if !result.OK() {
@@ -450,7 +470,10 @@ func TestHandshakeWithNoPermissions(t *testing.T) {
 	}
 }
 
-func TestTokenBoundElsewhereIsRejected(t *testing.T) {
+// TestHost__rejects_a_token_bound_elsewhere (SDK-TC-3): a token bound to
+// another app or another window instance is refused before a handshake exists,
+// and the app never claims a binding it cannot check on the opaque token.
+func TestHost__rejects_a_token_bound_elsewhere(t *testing.T) {
 	declared := validApp(t).Permissions
 	granted := []manifest.Permission{manifest.PermissionExternalLink}
 

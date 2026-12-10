@@ -1,4 +1,4 @@
-package sdktc3
+package app_test
 
 import (
 	"encoding/json"
@@ -83,7 +83,10 @@ func onWireMap(t *testing.T, message any) map[string]any {
 	return object
 }
 
-func TestReportsAreAcceptedByTheConsole(t *testing.T) {
+// TestReports__carry_the_window_and_unsaved_value (SDK-TC-3): ready, alive and
+// unsaved reports parse as the console's messages, name this window instance,
+// and carry the actual unsaved value both ways.
+func TestReports__carry_the_window_and_unsaved_value(t *testing.T) {
 	window := newWindow(t)
 
 	ready := onConsoleWire(t, window.Ready())
@@ -130,9 +133,10 @@ func TestReportsAreAcceptedByTheConsole(t *testing.T) {
 	}
 }
 
-func TestAliveIntervalStaysInsideTheConsoleWindow(t *testing.T) {
-	// The console marks a window stopped when it stays silent longer than its
-	// decision window (DASH-C-74); the SDK reports well inside it.
+// TestAliveInterval__stays_inside_the_console_decision_window (SDK-TC-3): the
+// console marks a window stopped when it stays silent longer than its decision
+// window (DASH-C-74); the SDK reports well inside it.
+func TestAliveInterval__stays_inside_the_console_decision_window(t *testing.T) {
 	if app.AliveInterval <= 0 {
 		t.Fatalf("AliveInterval = %s, want a positive period", app.AliveInterval)
 	}
@@ -141,7 +145,9 @@ func TestAliveIntervalStaysInsideTheConsoleWindow(t *testing.T) {
 	}
 }
 
-func TestHostOnlyAnswersItsOwnWindow(t *testing.T) {
+// TestHost__answers_only_its_own_window (SDK-TC-3): a ready naming another
+// window instance is not answered, while the ready naming its own window is.
+func TestHost__answers_only_its_own_window(t *testing.T) {
 	declared := validApp(t).Permissions
 	granted := []manifest.Permission{manifest.PermissionExternalLink}
 	host := newHost(t, tokenFor(granted...), declared, granted)
@@ -162,11 +168,11 @@ func TestHostOnlyAnswersItsOwnWindow(t *testing.T) {
 	}
 }
 
-// TestExplicitNullWindowIsRefused keeps the host from spending the one-shot
-// handshake on a message the console's own readMessage drops: it accepts the
-// field when absent or a string, never when it is another JSON type
-// (KOSD-C-81).
-func TestExplicitNullWindowIsRefused(t *testing.T) {
+// TestReady__explicit_null_window_is_refused (SDK-TC-3): the host will not
+// spend the one-shot handshake on a message the console's own readMessage
+// drops; it accepts the window field when absent or a string, never when it is
+// another JSON type (KOSD-C-81).
+func TestReady__explicit_null_window_is_refused(t *testing.T) {
 	for _, badWindow := range []string{"null", "42", "true", `{"id":"window-1"}`} {
 		t.Run(badWindow, func(t *testing.T) {
 			declared := validApp(t).Permissions
@@ -194,10 +200,10 @@ func TestExplicitNullWindowIsRefused(t *testing.T) {
 	}
 }
 
-// TestReadyWithoutWindowIsAttributedToTheSource keeps the field optional: the
-// console attributes a ready with no window to the iframe it came from
-// (KOSD-C-81).
-func TestReadyWithoutWindowIsAttributedToTheSource(t *testing.T) {
+// TestReady__without_window_is_attributed_to_source (SDK-TC-3): the window
+// field is optional: the console attributes a ready with no window to the
+// iframe it came from (KOSD-C-81).
+func TestReady__without_window_is_attributed_to_source(t *testing.T) {
 	declared := validApp(t).Permissions
 	granted := []manifest.Permission{manifest.PermissionExternalLink}
 	host := newHost(t, tokenFor(granted...), declared, granted)
@@ -211,11 +217,11 @@ func TestReadyWithoutWindowIsAttributedToTheSource(t *testing.T) {
 	}
 }
 
-// TestReadyWithoutAStringTypeIsRefused keeps the host from answering a message
-// the console's readMessage drops: a ready has to name itself with the string
-// "ready", so a missing type or a JSON null is not a ready and must not spend
-// the one-shot handshake (KOSD-C-75).
-func TestReadyWithoutAStringTypeIsRefused(t *testing.T) {
+// TestReady__non_string_type_is_refused (SDK-TC-3): the host will not answer a
+// message the console's readMessage drops; a ready has to name itself with the
+// string "ready", so a missing type or a JSON null is not a ready and must not
+// spend the one-shot handshake (KOSD-C-75).
+func TestReady__non_string_type_is_refused(t *testing.T) {
 	for _, frame := range []string{
 		`{"window":"window-1"}`,
 		`{"type":null}`,

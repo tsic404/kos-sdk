@@ -1,6 +1,6 @@
-// Package fixtures holds sample author declarations used by the acceptance
-// cases. They declare only fields defined by the framework contracts.
-package fixtures
+// Sample author declarations used by the SDK's unit tests. They declare only
+// fields defined by the framework contracts.
+package sdktest
 
 // MinimalApp returns a minimal window application declaration. Each call
 // builds a fresh value so a case can mutate its copy.
