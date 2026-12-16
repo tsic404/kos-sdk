@@ -198,9 +198,10 @@ func checkExtension(c *validate.Checker, value any, path string) ExtensionManife
 	manifest := ExtensionManifest{}
 	manifest.Identifier, _ = c.RequireString(record, "identifier", path)
 	manifest.Version, _ = c.RequireString(record, "version", path)
-	manifest.FrameworkVersion, _ = c.RequireString(record, "frameworkVersion", path)
 	manifest.APIGroup = checkAPIGroup(c, record, path)
 	manifest.Contributions = checkContributionsField(c, record, path)
+	declaresRoleSet := checkPageActionRoles(c, record, path)
+	manifest.FrameworkVersion = checkFrameworkVersion(c, record, path, declaresRoleSet)
 	manifest.Dependencies = checkDependenciesField(c, record, path)
 	manifest.Permissions = checkPermissionsField(c, record, path)
 	manifest.Configuration = checkConfigurationField(c, record, path)
