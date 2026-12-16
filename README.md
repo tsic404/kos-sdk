@@ -82,7 +82,7 @@ digest: sha256:56f9b70537dbf31d1aeec2b9eba7d00df63d6164ee444056cd2cb7a4e7808f32
 verify: ok
 ```
 
-包只含 `manifest.json`、作者资产与 `digest` 三项。`Pack` 成功只说明声明与资产通过校验并产出了包；是否可交付仍以 `Verify` 为准。`Verify` 按安装路径的检查读取同一归档、核对摘要并重新校验声明，读取受默认预算限制（4096 个条目、256 MiB 解压内容），超限按不可读拒绝；`VerifyWithLimits` 可显式给出预算。声明缺必填项、权限名越界或资产路径不在 `assets/` 下时，`Pack` 返回 `*validate.InvalidError` 且不产出包。
+包只含 `manifest.json`、作者资产与 `digest` 三项。`Pack` 成功只说明声明与资产通过校验并产出了包；是否可交付仍以 `Verify` 为准。`Verify` 按安装路径的检查读取同一归档、核对摘要并重新校验声明，读取受默认预算限制（4096 个条目、256 MiB 解压内容），超限按不可读拒绝；`VerifyWithLimits` 可显式给出预算。声明缺必填项、权限名越界、资产路径不在 `assets/` 下，或页面动作的角色声明与其 `frameworkVersion` 不满足 `KOSD-C-16`/`KOSD-C-18` 时，`Pack` 返回 `*validate.InvalidError` 且不产出包。
 
 构建或单测通过不等于上面的库调用结果；要确认包结构、摘要与校验，按本节执行。摘要的精确计算顺序见[打包参考](docs/reference.md#打包)。
 

@@ -198,3 +198,57 @@ func minimalApp(id, name, icon string) map[string]any {
 		"permissions": []any{},
 	}
 }
+
+// PageAction returns one page action carrying id, method and path; fields adds
+// the role admission the case declares.
+func PageAction(fields map[string]any) map[string]any {
+	action := map[string]any{"id": "edit", "method": "POST", "path": "/api/v1/reports"}
+	for key, value := range fields {
+		action[key] = value
+	}
+	return action
+}
+
+// ActionPageExtension returns a minimal extension whose only contribution is one
+// page carrying the given actions, targeting the given framework range. It
+// builds a fresh value per call so a case can mutate its copy.
+func ActionPageExtension(frameworkVersion string, actions ...map[string]any) map[string]any {
+	declaration := minimalDeclaration("kos.example.actions")
+	declaration["frameworkVersion"] = frameworkVersion
+	declaration["contributions"] = map[string]any{
+		"pages": []any{map[string]any{
+			"id":       "reports",
+			"title":    "Reports",
+			"location": "panel",
+			"items": []any{
+				map[string]any{
+					"id":        "reports-items",
+					"label":     "Reports",
+					"source":    "object",
+					"reference": "kos.example/v1/Report",
+					"action":    "edit",
+				},
+			},
+			"actions": actionsOf(actions),
+		}},
+	}
+	return declaration
+}
+
+func actionsOf(actions []map[string]any) []any {
+	entries := make([]any, 0, len(actions))
+	for _, action := range actions {
+		entries = append(entries, action)
+	}
+	return entries
+}
+
+// PageOf returns the declaration's first page and its first action, so a case
+// reads what the packer wrote without rebuilding the fixture.
+func PageOf(declaration map[string]any) (page, action map[string]any) {
+	pages := declaration["contributions"].(map[string]any)["pages"].([]any)
+	page = pages[0].(map[string]any)
+	actions := page["actions"].([]any)
+	action, _ = actions[0].(map[string]any)
+	return page, action
+}

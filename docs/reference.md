@@ -39,10 +39,23 @@
 `contributions` 的类别固定为十项：`objectClasses`、`controllers`、`capabilities`、`pages`、
 `settings`、`catalogueSources`、`discoveryAdapters`、`diagnosticAdapters`、`preferences`、`apps`。
 `objectClasses`、`controllers`、`apps` 由本 SDK 定义声明面，其余类别的条目由作者按各自契约填写，
-SDK 只做结构检查；未声明的类别不出现在产物中。
+SDK 只做结构检查；唯一例外是 `pages` 动作的角色字段，见下。未声明的类别不出现在产物中。
 
 `permissions` 是逐贡献的数组；读取范围按框架的 `readScope.groups` 与 `readScope.kinds` 给出，
 kind 的 `group` 省略或留空表示核心组（如 `Event`、`Node`），不必发明占位组名。
+
+页面动作的角色准入按 `KOSD-C-18` 校验（`SDK-C-3`）。新键 `requiredRoles` 是精确角色集合：
+元素为区分大小写的 `Owner`、`Member`、`Guest`，不得重复；`[]` 不准入任何角色，与缺项是两种
+声明，都不补默认值。旧键 `requiredRole` 只在 `requiredRoles` 缺项时生效，空字符串不另限角色。
+`null`、非数组、元素越界、两键并存（旧键为空字符串也算）都判清单无效，诊断指向具体页面、
+动作与字段。
+
+任一动作出现 `requiredRoles`（含 `[]`、`null`）时，`frameworkVersion` 必须非空、可满足，且在
+框架 API 的主次版本轴上只允许 `1.2` 及以上（`KOSD-C-16`）。轴是离散的：`>1.1` 起于 `1.2`，
+`>1.2 <1.3` 在轴上没有可用版本，判不可满足。`1.2`、`>=1.2 <2.0` 合格，`>=1.0 <2.0` 与缺项
+不合格。拒绝时诊断定位 `frameworkVersion`，给出声明的范围（或缺项、`null` 等坏值）和
+`requiredRoles` 所需的最低版本 `1.2`。打包走同一校验：失败不产出制品与摘要，合规包内清单
+保留缺项、`[]` 与非空集合三种形态并照常纳入摘要。
 
 `App` 清单（`KOSD-C-73`）是独立 UI 文档声明，不是 `Page` 的变体：
 
