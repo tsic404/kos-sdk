@@ -57,6 +57,16 @@ kind 的 `group` 省略或留空表示核心组（如 `Event`、`Node`），不�
 `requiredRoles` 所需的最低版本 `1.2`。打包走同一校验：失败不产出制品与摘要，合规包内清单
 保留缺项、`[]` 与非空集合三种形态并照常纳入摘要。
 
+声明控制器的 `runtime.sharedClassDelete`（显式声明即计入，含 `[]`；字段缺项不触发）或把某个引用
+条目的 `matchTargetUID` 设为 `true` 时，`frameworkVersion` 还必须非空、可满足，且在轴上不包含
+低于 `1.3` 的版本（`KOSD-C-16`）。字段首次由框架 API `1.3` 支持；`>=1.2 <2.0` 与缺项不合格，
+`1.3`、`>=1.3 <2.0` 合格。拒绝时诊断同样定位 `frameworkVersion`，指出所用字段
+（`runtime.sharedClassDelete` 或 `matchTargetUID`）与最低版本 `1.3`；两个下限同时不满足时，
+诊断分别给出 `requiredRoles` 的 `1.2` 与 1.3 字段的 `1.3`，不因较高下限覆盖较低门槛。打包不产出
+制品与摘要。`sharedClassDelete` 的每项是 `{group, resource}`，缺项或 `[]` 不申请权限；`[]` 仍是
+显式声明，合规制品保留 `[]` 并照常纳入摘要；通配、子资源、重复项与空字符串判无效。引用条目启用
+UID 匹配时须同时声明被引用对象的 `group` 与 `kind`，并保持对象形态；路径字符串形态不能携带该开关。
+
 `App` 清单（`KOSD-C-73`）是独立 UI 文档声明，不是 `Page` 的变体：
 
 - 必填：`id`、`name`、`version`、`icon`、`entry`、`window`、`permissions`。
@@ -82,15 +92,18 @@ kind 的 `group` 省略或留空表示核心组（如 `Event`、`Node`），不�
 ## 扩展接口
 
 - `DeclareObjectClass`：扩展对象类声明，字段为 `group`、`kind`、`resource`、`versions`、
-  `namespaced` 与 `references`；对象类属于扩展自己的 API 组，不得使用内核十类 kind
-  （`KOSD-C-01`、`KOSD-C-19`）。
+  `namespaced` 与 `references`；引用条目给出 `path`、`group`、`kind`，并可声明 `matchTargetUID`
+  启用按目标 UID 匹配（`KOSD-C-98`）；启用时 `group` 与 `kind` 必填。对象类属于扩展自己的
+  API 组，不得使用内核十类 kind（`KOSD-C-01`、`KOSD-C-19`）。
 - `DeclareController`：扩展控制器声明，字段为 `id`、`manages`、`observes`、`scope` 与 `runtime`。
   `manages` 列出它服务的对象类，不得包含内核 kind（`KOSD-C-20`）；`observes` 列出触发控制器
   轮次的类，可以包含内核 kind，但必须写明所属 API 组，内核类用内核组而不是空字符串
   （`KOSD-C-79`、`KOSD-C-106`）；`scope` 按 API 组、下游 kind 与命名空间给出写入范围，不得包含
   内核 kind（`KOSD-C-03`、`KOSD-C-20`）；`runtime` 可选，声明该控制器安装时启动的独立后端，
-  其 `image` 必须是 `repository@sha256:<64 位十六进制>` 的摘要固定形式，只有 tag 的引用被拒绝
-  （`KOSD-C-106`）。
+  其 `image` 必须是 `repository@sha256:<64 位十六进制>` 的摘要固定形式，只有 tag 的引用被拒绝；
+  `sharedClassDelete` 按 `{group, resource}` 逐类申请单对象删除，须由安装方另行批准
+  （`KOSD-C-106`、`KOSD-C-107`）；缺项或 `[]` 不申请权限，但显式 `[]` 计入框架 `1.3`
+  门禁并由制品保留。
 - 两个函数在非法输入上返回 `InvalidError`，其 `Issues` 与校验结果同构。
 
 ## 客户端

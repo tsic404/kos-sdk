@@ -201,7 +201,11 @@ func checkExtension(c *validate.Checker, value any, path string) ExtensionManife
 	manifest.APIGroup = checkAPIGroup(c, record, path)
 	manifest.Contributions = checkContributionsField(c, record, path)
 	declaresRoleSet := checkPageActionRoles(c, record, path)
-	manifest.FrameworkVersion = checkFrameworkVersion(c, record, path, declaresRoleSet)
+	manifest.FrameworkVersion = checkFrameworkVersion(c, record, path, frameworkNeeds{
+		requiredRoles:     declaresRoleSet,
+		sharedClassDelete: declaresSharedClassDelete(record),
+		matchTargetUID:    declaresMatchTargetUID(record),
+	})
 	manifest.Dependencies = checkDependenciesField(c, record, path)
 	manifest.Permissions = checkPermissionsField(c, record, path)
 	manifest.Configuration = checkConfigurationField(c, record, path)

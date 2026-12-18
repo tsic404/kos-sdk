@@ -2,6 +2,7 @@ package extension
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/tsic404/kos-sdk/validate"
 )
@@ -10,7 +11,10 @@ import (
 var ControllerFields = []string{"id", "manages", "observes", "scope", "runtime"}
 
 // ControllerRuntimeFields is the runtime declaration's closed field set.
-var ControllerRuntimeFields = []string{"image"}
+var ControllerRuntimeFields = []string{"image", "sharedClassDelete"}
+
+// SharedClassDeleteFields is one shared-class delete request's closed field set.
+var SharedClassDeleteFields = []string{"group", "resource"}
 
 // ControllerScopeFields is one write scope's closed field set.
 var ControllerScopeFields = []string{"groups", "kinds", "namespaces"}
@@ -39,9 +43,29 @@ type ControllerDeclaration struct {
 
 // ControllerRuntime declares the independent backend the installation runs for
 // this controller (KOSD-C-106). Image is an OCI reference pinned by digest; a
-// tag cannot identify the approved package.
+// tag cannot identify the approved package. SharedClassDelete asks for
+// single-object delete on named shared classes once the installation approves
+// it (KOSD-C-107, ADR-059). A declared empty list requests nothing, but it is
+// still a declaration, so the artifact keeps it apart from an omitted field.
+// The optional list is a pointer so existing consumers can still compare
+// ControllerRuntime values and use them as map keys: nil omits the field and a
+// non-nil pointer keeps even a declared empty list as [].
 type ControllerRuntime struct {
-	Image string `json:"image"`
+	Image             string                     `json:"image"`
+	SharedClassDelete *SharedClassDeleteRequests `json:"sharedClassDelete,omitempty"`
+}
+
+// SharedClassDeleteRequests is a declared shared-class delete list. A nil
+// pointer on ControllerRuntime is the omitted field; a pointer to a list with no
+// requests is a declared empty one, which the artifact keeps as [].
+type SharedClassDeleteRequests []SharedClassDeleteRequest
+
+// SharedClassDeleteRequest names one shared object class whose objects the
+// controller may delete individually. Both fields match exactly; wildcards,
+// subresources and repeats name no single class (KOSD-C-107).
+type SharedClassDeleteRequest struct {
+	Group    string `json:"group"`
+	Resource string `json:"resource"`
 }
 
 // digestPinnedImage matches an OCI reference whose digest replaces any tag.
@@ -86,7 +110,58 @@ func checkControllerRuntime(c *validate.Checker, record map[string]any, path str
 		c.Add(validate.Join(runtimePath, "image"), validate.CodeInvalidValue,
 			"image %q must be pinned by digest as repository@sha256:<64 hex>; a tag cannot identify an approved controller backend", image)
 	}
-	return &ControllerRuntime{Image: image}
+	return &ControllerRuntime{
+		Image:             image,
+		SharedClassDelete: checkSharedClassDelete(c, declared, runtimePath),
+	}
+}
+
+// checkSharedClassDelete reads the optional per-class delete requests. Missing
+// and [] request nothing; null, non-arrays, wildcards, subresources and repeats
+// are invalid (KOSD-C-107). A declared list returns a non-nil pointer even when
+// empty, so packing keeps [] apart from an omitted field.
+func checkSharedClassDelete(c *validate.Checker, record map[string]any, path string) *SharedClassDeleteRequests {
+	raw, present := c.Optional(record, "sharedClassDelete")
+	if !present {
+		return nil
+	}
+	listPath := validate.Join(path, "sharedClassDelete")
+	entries, ok := c.Array(raw, listPath)
+	if !ok {
+		return nil
+	}
+	requests := make(SharedClassDeleteRequests, 0, len(entries))
+	seen := make(map[SharedClassDeleteRequest]bool, len(entries))
+	for index, entry := range entries {
+		entryPath := validate.Index(listPath, index)
+		declared, ok := c.Record(entry, entryPath)
+		if !ok {
+			continue
+		}
+		c.RejectUnknown(declared, SharedClassDeleteFields, entryPath)
+		group, groupOK := c.RequireString(declared, "group", entryPath)
+		resource, resourceOK := c.RequireString(declared, "resource", entryPath)
+		if groupOK && strings.ContainsAny(group, "*/") {
+			c.Add(validate.Join(entryPath, "group"), validate.CodeInvalidValue,
+				"group %q must name one API group exactly, without a wildcard or resource (KOSD-C-107)", group)
+			groupOK = false
+		}
+		if resourceOK && strings.ContainsAny(resource, "*/") {
+			c.Add(validate.Join(entryPath, "resource"), validate.CodeInvalidValue,
+				"resource %q must name one resource exactly, without a wildcard or subresource (KOSD-C-107)", resource)
+			resourceOK = false
+		}
+		request := SharedClassDeleteRequest{Group: group, Resource: resource}
+		if groupOK && resourceOK {
+			if seen[request] {
+				c.Add(entryPath, validate.CodeInvalidValue,
+					"shared class %q %q is requested twice; each request names one class (KOSD-C-107)", group, resource)
+			}
+			seen[request] = true
+		}
+		requests = append(requests, request)
+	}
+	return &requests
 }
 
 // DeclareController builds a declaration, rejecting one the author must not hold.

@@ -129,6 +129,7 @@ github.com/tsic404/kos-sdk/extension ControllerDeclaration.Scope
 github.com/tsic404/kos-sdk/extension ControllerFields
 github.com/tsic404/kos-sdk/extension ControllerRuntime
 github.com/tsic404/kos-sdk/extension ControllerRuntime.Image
+github.com/tsic404/kos-sdk/extension ControllerRuntime.SharedClassDelete
 github.com/tsic404/kos-sdk/extension ControllerRuntimeFields
 github.com/tsic404/kos-sdk/extension ControllerScope
 github.com/tsic404/kos-sdk/extension ControllerScope.Groups
@@ -154,9 +155,15 @@ github.com/tsic404/kos-sdk/extension Reference
 github.com/tsic404/kos-sdk/extension Reference.Group
 github.com/tsic404/kos-sdk/extension Reference.Kind
 github.com/tsic404/kos-sdk/extension Reference.MarshalJSON
+github.com/tsic404/kos-sdk/extension Reference.MatchTargetUID
 github.com/tsic404/kos-sdk/extension Reference.Path
 github.com/tsic404/kos-sdk/extension Reference.UnmarshalJSON
 github.com/tsic404/kos-sdk/extension ReferenceFields
+github.com/tsic404/kos-sdk/extension SharedClassDeleteFields
+github.com/tsic404/kos-sdk/extension SharedClassDeleteRequest
+github.com/tsic404/kos-sdk/extension SharedClassDeleteRequest.Group
+github.com/tsic404/kos-sdk/extension SharedClassDeleteRequest.Resource
+github.com/tsic404/kos-sdk/extension SharedClassDeleteRequests
 github.com/tsic404/kos-sdk/localcheck Case
 github.com/tsic404/kos-sdk/localcheck Case.Contracts
 github.com/tsic404/kos-sdk/localcheck Case.Criterion

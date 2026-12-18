@@ -252,3 +252,42 @@ func PageOf(declaration map[string]any) (page, action map[string]any) {
 	action, _ = actions[0].(map[string]any)
 	return page, action
 }
+
+// RuntimeImage is a digest-pinned controller image reference for declarations
+// that exercise a controller runtime.
+const RuntimeImage = "registry.kos.tsic.top/kos-desktop-controller@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+// RuntimeControllerExtension returns a minimal extension whose only
+// contribution is one controller carrying the given runtime declaration,
+// targeting the given framework range. It builds a fresh value per call.
+func RuntimeControllerExtension(frameworkVersion string, runtime map[string]any) map[string]any {
+	declaration := minimalDeclaration("kos.example.runtime")
+	declaration["frameworkVersion"] = frameworkVersion
+	declaration["contributions"] = map[string]any{
+		"controllers": []any{map[string]any{
+			"id":      "desktop-entry",
+			"runtime": runtime,
+		}},
+	}
+	return declaration
+}
+
+// UIDReferenceExtension returns a minimal extension whose only contribution is
+// one object class carrying the given reference declaration, targeting the
+// given framework range. It builds a fresh value per call.
+func UIDReferenceExtension(frameworkVersion string, reference any) map[string]any {
+	declaration := minimalDeclaration("kos.example.references")
+	declaration["frameworkVersion"] = frameworkVersion
+	declaration["apiGroup"] = "desktop.kos.example"
+	declaration["contributions"] = map[string]any{
+		"objectClasses": []any{map[string]any{
+			"group":      "desktop.kos.example",
+			"kind":       "DesktopEntry",
+			"resource":   "desktopentries",
+			"versions":   []any{"v1"},
+			"namespaced": true,
+			"references": []any{reference},
+		}},
+	}
+	return declaration
+}
