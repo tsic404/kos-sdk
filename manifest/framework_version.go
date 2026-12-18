@@ -10,30 +10,97 @@ import (
 )
 
 // frameworkAPIForRoleSets is the framework API version that first carries a
-// page action role set (KOSD-C-16). A declaration whose actions declare
-// requiredRoles must target this version or above on the major.minor axis.
+// page action role set (KOSD-C-16).
 const frameworkAPIForRoleSets = "1.2"
 
-// roleSetFloor is frameworkAPIForRoleSets as a comparable version.
-var roleSetFloor = frameworkVersion{1, 2}
+// frameworkAPIForRuntimeFields is the framework API version that first carries
+// the controller runtime.sharedClassDelete request and the reference
+// matchTargetUID switch (KOSD-C-16).
+const frameworkAPIForRuntimeFields = "1.3"
+
+// roleSetFloor and runtimeFieldFloor are the two versions as comparable ranges.
+var (
+	roleSetFloor      = frameworkVersion{1, 2}
+	runtimeFieldFloor = frameworkVersion{1, 3}
+)
+
+// frameworkNeeds names the declaration fields used that raise the minimum
+// framework API version (KOSD-C-16). Each field is reported with the floor it
+// needs when frameworkVersion falls short.
+type frameworkNeeds struct {
+	requiredRoles     bool
+	sharedClassDelete bool
+	matchTargetUID    bool
+}
+
+// requiredFloors returns every floor the used fields need, grouped by the API
+// version that first carries them. A declaration that uses both a 1.2 field and
+// a 1.3 field has two gates; keeping them apart lets the diagnostic report each
+// unmet one instead of only the highest.
+func (n frameworkNeeds) requiredFloors() []frameworkFloor {
+	var floors []frameworkFloor
+	if n.requiredRoles {
+		floors = append(floors, frameworkFloor{
+			api: frameworkAPIForRoleSets, version: roleSetFloor, fields: []string{"requiredRoles"},
+		})
+	}
+	var runtimeFields []string
+	if n.sharedClassDelete {
+		runtimeFields = append(runtimeFields, "runtime.sharedClassDelete")
+	}
+	if n.matchTargetUID {
+		runtimeFields = append(runtimeFields, "matchTargetUID")
+	}
+	if len(runtimeFields) > 0 {
+		floors = append(floors, frameworkFloor{
+			api: frameworkAPIForRuntimeFields, version: runtimeFieldFloor, fields: runtimeFields,
+		})
+	}
+	return floors
+}
+
+// frameworkFloor is the minimum framework API a declaration must target.
+type frameworkFloor struct {
+	api     string
+	version frameworkVersion
+	fields  []string
+}
+
+// subject returns the used field names and the verb that reads with them.
+func (f *frameworkFloor) subject() string {
+	verb := "needs"
+	if len(f.fields) > 1 {
+		verb = "need"
+	}
+	return strings.Join(f.fields, ", ") + " " + verb
+}
 
 // checkFrameworkVersion reads the declared target framework range. A manifest
-// without a role set only needs the required field; one whose actions carry
-// requiredRoles must declare a range that is present, readable, satisfiable and
-// admits nothing below frameworkAPIForRoleSets on the major.minor axis
-// (KOSD-C-16, SDK-C-3).
-func checkFrameworkVersion(c *validate.Checker, record map[string]any, path string, roleSet bool) string {
-	if !roleSet {
+// without a floor-bearing field only needs the required field; one that uses
+// requiredRoles, runtime.sharedClassDelete or matchTargetUID must declare a
+// range that is present, readable, satisfiable and admits nothing below the
+// floor each field first appears in on the major.minor axis. Every unmet floor
+// is reported, not only the highest (KOSD-C-16, SDK-C-3).
+func checkFrameworkVersion(c *validate.Checker, record map[string]any, path string, needs frameworkNeeds) string {
+	floors := needs.requiredFloors()
+	if len(floors) == 0 {
 		version, _ := c.RequireString(record, "frameworkVersion", path)
 		return version
 	}
 
 	fieldPath := validate.Join(path, "frameworkVersion")
+	reportAll := func(code validate.Code, format string, args ...any) {
+		for _, floor := range floors {
+			floorArgs := append(append([]any{}, args...), floor.subject(), floor.api)
+			c.Add(fieldPath, code, format, floorArgs...)
+		}
+	}
+
 	value, present := record["frameworkVersion"]
 	if !present {
-		c.Add(fieldPath, validate.CodeMissingField,
-			"missing required field %q; requiredRoles needs framework API %s or above (KOSD-C-16)",
-			"frameworkVersion", frameworkAPIForRoleSets)
+		reportAll(validate.CodeMissingField,
+			"missing required field %q; %s framework API %s or above (KOSD-C-16)",
+			"frameworkVersion")
 		return ""
 	}
 	declared, ok := value.(string)
@@ -41,38 +108,114 @@ func checkFrameworkVersion(c *validate.Checker, record map[string]any, path stri
 		// Name the value that is there: null, a number and an array are
 		// different mistakes and a bare "expected a string" hides which one.
 		if value == nil {
-			c.Add(fieldPath, validate.CodeInvalidValue,
-				"frameworkVersion is null; requiredRoles needs framework API %s or above (KOSD-C-16)",
-				frameworkAPIForRoleSets)
+			reportAll(validate.CodeInvalidValue,
+				"frameworkVersion is null; %s framework API %s or above (KOSD-C-16)")
 			return ""
 		}
-		c.Add(fieldPath, validate.CodeInvalidValue,
-			"frameworkVersion %s is not a version range; requiredRoles needs framework API %s or above (KOSD-C-16)",
-			describeValue(value), frameworkAPIForRoleSets)
+		reportAll(validate.CodeInvalidValue,
+			"frameworkVersion %s is not a version range; %s framework API %s or above (KOSD-C-16)",
+			describeValue(value))
 		return ""
 	}
 	if declared == "" {
-		c.Add(fieldPath, validate.CodeInvalidValue,
-			"frameworkVersion is declared empty; requiredRoles needs framework API %s or above (KOSD-C-16)",
-			frameworkAPIForRoleSets)
+		reportAll(validate.CodeInvalidValue,
+			"frameworkVersion is declared empty; %s framework API %s or above (KOSD-C-16)")
 		return ""
 	}
 	target, ok := parseFrameworkRange(declared)
 	switch {
 	case !ok:
-		c.Add(fieldPath, validate.CodeInvalidValue,
-			"frameworkVersion %q is not a version range; requiredRoles needs framework API %s or above (KOSD-C-16)",
-			declared, frameworkAPIForRoleSets)
+		reportAll(validate.CodeInvalidValue,
+			"frameworkVersion %q is not a version range; %s framework API %s or above (KOSD-C-16)",
+			declared)
 	case !target.satisfiable():
-		c.Add(fieldPath, validate.CodeInvalidValue,
-			"frameworkVersion %q admits no framework API version on the major.minor axis; requiredRoles needs %s or above (KOSD-C-16)",
-			declared, frameworkAPIForRoleSets)
-	case target.admitsBelow(roleSetFloor):
-		c.Add(fieldPath, validate.CodeInvalidValue,
-			"frameworkVersion %q admits framework API versions below %s; requiredRoles needs %s or above (KOSD-C-16)",
-			declared, frameworkAPIForRoleSets, frameworkAPIForRoleSets)
+		reportAll(validate.CodeInvalidValue,
+			"frameworkVersion %q admits no framework API version on the major.minor axis; %s %s or above (KOSD-C-16)",
+			declared)
+	default:
+		for _, floor := range floors {
+			if target.admitsBelow(floor.version) {
+				c.Add(fieldPath, validate.CodeInvalidValue,
+					"frameworkVersion %q admits framework API versions below %s; %s %s or above (KOSD-C-16)",
+					declared, floor.api, floor.subject(), floor.api)
+			}
+		}
 	}
 	return declared
+}
+
+// declaresSharedClassDelete reports whether the declaration carries the
+// runtime.sharedClassDelete key, including null or a malformed value. The 1.3
+// floor follows the declaration rather than successful parsing, so a structural
+// error cannot hide the separate framework diagnostic (SDK-C-3, KOSD-C-16).
+func declaresSharedClassDelete(record map[string]any) bool {
+	contributions, ok := jsonContributions(record)
+	if !ok {
+		return false
+	}
+	controllers, ok := contributions["controllers"].([]any)
+	if !ok {
+		return false
+	}
+	for _, entry := range controllers {
+		controller, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		runtime, ok := controller["runtime"].(map[string]any)
+		if !ok {
+			continue
+		}
+		if _, declared := runtime["sharedClassDelete"]; declared {
+			return true
+		}
+	}
+	return false
+}
+
+// declaresMatchTargetUID reports whether any object class reference enables
+// UID matching (KOSD-C-98). Reading the declaration rather than the parsed
+// reference keeps the floor independent of other reference errors.
+func declaresMatchTargetUID(record map[string]any) bool {
+	contributions, ok := jsonContributions(record)
+	if !ok {
+		return false
+	}
+	classes, ok := contributions["objectClasses"].([]any)
+	if !ok {
+		return false
+	}
+	for _, entry := range classes {
+		class, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		references, ok := class["references"].([]any)
+		if !ok {
+			continue
+		}
+		for _, referenceEntry := range references {
+			reference, ok := referenceEntry.(map[string]any)
+			if !ok {
+				continue
+			}
+			if match, ok := reference["matchTargetUID"].(bool); ok && match {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// jsonContributions reads contributions as the packer will write it, so typed
+// Go values and nil slices are judged by their JSON form.
+func jsonContributions(record map[string]any) (map[string]any, bool) {
+	value, encodable := jsonValue(record["contributions"])
+	if !encodable {
+		return nil, false
+	}
+	contributions, ok := value.(map[string]any)
+	return contributions, ok
 }
 
 // describeValue renders a non-string frameworkVersion value so the diagnostic

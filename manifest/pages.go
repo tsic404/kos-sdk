@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"bytes"
 	"encoding/json"
 
 	"github.com/tsic404/kos-sdk/validate"
@@ -138,14 +139,18 @@ func checkActionRole(c *validate.Checker, value any, path string) {
 // declaration, so a Go caller's typed slices and nil slices must be judged by
 // the bytes that reach manifest.json rather than by their Go types: only a
 // non-nil empty slice becomes [], and a nil slice becomes null (SDK-C-3,
-// SDK-C-4).
+// SDK-C-4). Numbers stay json.Number because a float64 decode refuses values
+// such as 1e400 that the packer encodes, which would hide unrelated fields
+// from the checks that read this view.
 func jsonValue(value any) (any, bool) {
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		return nil, false
 	}
 	var decoded any
-	if err := json.Unmarshal(encoded, &decoded); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.UseNumber()
+	if err := decoder.Decode(&decoded); err != nil {
 		return nil, false
 	}
 	return decoded, true

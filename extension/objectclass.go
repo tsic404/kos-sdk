@@ -49,26 +49,33 @@ type ObjectClassDeclaration struct {
 }
 
 // ReferenceFields is one reference entry's closed field set.
-var ReferenceFields = []string{"path", "group", "kind"}
+var ReferenceFields = []string{"path", "group", "kind", "matchTargetUID"}
 
 // Reference is one declarative reference an object class carries (KOSD-C-98):
 // the field path inside objects of the class and the referenced object class.
 // An entry that names neither group nor kind is the path-only form
 // already-published packages carry; its referenced class is read from each
-// value, so it is kept rather than rewritten.
+// value, so it is kept rather than rewritten. MatchTargetUID enables UID
+// matching for the path (KOSD-C-19) and is carried on the object form, which
+// must also name the referenced class.
 type Reference struct {
 	// Path is the dotted spec path the reference value lives at.
 	Path string `json:"path"`
 	// Group and Kind name the referenced object class.
 	Group string `json:"group,omitempty"`
 	Kind  string `json:"kind,omitempty"`
+	// MatchTargetUID opts this path into matching the target's UID as well as
+	// its group, kind, namespace and name (KOSD-C-98). Enabling it requires the
+	// entry to name the target class; the path-only string form cannot carry it.
+	MatchTargetUID bool `json:"matchTargetUID,omitempty"`
 }
 
 // MarshalJSON keeps the form the entry carries: a path-only reference stays a
 // string, so re-packing an already-published declaration does not change its
-// bytes, and an entry naming its class stays the object form.
+// bytes, and an entry naming its class or enabling UID matching stays the
+// object form.
 func (r Reference) MarshalJSON() ([]byte, error) {
-	if r.Group == "" && r.Kind == "" {
+	if r.Group == "" && r.Kind == "" && !r.MatchTargetUID {
 		return json.Marshal(r.Path)
 	}
 	type plain Reference
@@ -191,7 +198,13 @@ func CheckReference(c *validate.Checker, value any, path string) Reference {
 	if raw, present := c.Optional(record, "kind"); present {
 		reference.Kind, _ = c.String(raw, validate.Join(path, "kind"))
 	}
+	if raw, present := c.Optional(record, "matchTargetUID"); present {
+		reference.MatchTargetUID, _ = c.Boolean(raw, validate.Join(path, "matchTargetUID"))
+	}
 	switch {
+	case reference.Group == "" && reference.Kind == "" && reference.MatchTargetUID:
+		c.Add(validate.Join(path, "group"), validate.CodeMissingField,
+			"a reference that enables matchTargetUID names the referenced object's group and kind (KOSD-C-98)")
 	case reference.Group == "" && reference.Kind != "":
 		c.Add(validate.Join(path, "group"), validate.CodeMissingField,
 			"a reference names both the referenced object's group and kind, or neither")

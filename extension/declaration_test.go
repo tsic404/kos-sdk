@@ -231,3 +231,61 @@ func TestReference__MarshalsTheFormItCarries(t *testing.T) {
 		t.Fatalf("encoded references = %s, want %s", encoded, want)
 	}
 }
+
+func TestObjectClassReference__CarriesMatchTargetUID(t *testing.T) {
+	declared, err := extension.DeclareObjectClass(referenceClass(map[string]any{
+		"path": "spec.applicationRef", "group": "kos.example", "kind": "Application", "matchTargetUID": true,
+	}))
+	if err != nil {
+		t.Fatalf("a UID-matched reference was rejected: %v", err)
+	}
+	if len(declared.References) != 1 || !declared.References[0].MatchTargetUID {
+		t.Fatalf("unexpected references %+v", declared.References)
+	}
+}
+
+func TestObjectClassReference__RejectsNonBooleanMatchTargetUID(t *testing.T) {
+	_, err := extension.DeclareObjectClass(referenceClass(map[string]any{
+		"path": "spec.applicationRef", "group": "kos.example", "kind": "Application", "matchTargetUID": "true",
+	}))
+	var invalid *validate.InvalidError
+	if !errors.As(err, &invalid) {
+		t.Fatalf("expected an InvalidError, got %v", err)
+	}
+	if !hasIssue(invalid.Issues, "$.references[0].matchTargetUID", validate.CodeInvalidType) {
+		t.Fatalf("expected an invalid-type issue for matchTargetUID, got %v", invalid.Issues)
+	}
+}
+
+// TestObjectClassReference__RejectsMatchTargetUIDWithoutTargetClass refuses the
+// object form that enables UID matching without naming the referenced class,
+// while the legacy path-only string reference remains accepted (KOSD-C-98).
+func TestObjectClassReference__RejectsMatchTargetUIDWithoutTargetClass(t *testing.T) {
+	_, err := extension.DeclareObjectClass(referenceClass(map[string]any{
+		"path": "spec.applicationRef", "matchTargetUID": true,
+	}))
+	var invalid *validate.InvalidError
+	if !errors.As(err, &invalid) {
+		t.Fatalf("expected an InvalidError, got %v", err)
+	}
+	if !hasIssue(invalid.Issues, "$.references[0].group", validate.CodeMissingField) {
+		t.Fatalf("expected a missing-field issue for the target class, got %v", invalid.Issues)
+	}
+}
+
+// TestReference__MarshalsTheObjectFormForUIDMatching keeps a named reference
+// that enables UID matching in the object form, since the string form cannot
+// carry the flag, while a path-only entry stays a string (KOSD-C-98).
+func TestReference__MarshalsTheObjectFormForUIDMatching(t *testing.T) {
+	encoded, err := json.Marshal([]extension.Reference{
+		{Path: "spec.applicationRef"},
+		{Path: "spec.volumeRef", Group: "kos.example", Kind: "Volume", MatchTargetUID: true},
+	})
+	if err != nil {
+		t.Fatalf("marshal references: %v", err)
+	}
+	want := `["spec.applicationRef",{"path":"spec.volumeRef","group":"kos.example","kind":"Volume","matchTargetUID":true}]`
+	if string(encoded) != want {
+		t.Fatalf("encoded references = %s, want %s", encoded, want)
+	}
+}
