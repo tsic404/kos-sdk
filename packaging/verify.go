@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/tsic404/kos-sdk/manifest"
@@ -103,8 +104,8 @@ func readPackage(archive []byte, limits Limits) (Package, error) {
 			ErrDigestMismatch, declared, computed)
 	}
 
-	var declaration map[string]any
-	if err := json.Unmarshal(manifestJSON, &declaration); err != nil {
+	declaration, err := decodeManifest(manifestJSON)
+	if err != nil {
 		return Package{}, fmt.Errorf("%w: decode manifest: %v", ErrMalformedPackage, err)
 	}
 	checked := manifest.ValidateExtensionManifest(declaration)
@@ -122,6 +123,188 @@ func readPackage(archive []byte, limits Limits) (Package, error) {
 	}
 
 	return Package{Manifest: *checked.Manifest, Assets: ordered, Digest: computed}, nil
+}
+
+// decodeManifest reads the archived manifest the way the packer encodes it.
+// Numbers decode through json.Number so a value the packer can encode, such as
+// 1e400, reaches validation instead of failing a float64 decode and hiding the
+// declaration behind "malformed"; restoreNumbers then returns ordinary numbers
+// to the float64 type callers already depend on (SDK-C-3, SDK-C-4). The archive
+// is untrusted, so the manifest must still be one JSON value with nothing after
+// it, as json.Unmarshal required.
+func decodeManifest(manifestJSON []byte) (map[string]any, error) {
+	decoder := json.NewDecoder(bytes.NewReader(manifestJSON))
+	decoder.UseNumber()
+	var declaration map[string]any
+	if err := decoder.Decode(&declaration); err != nil {
+		return nil, err
+	}
+	var trailing any
+	switch err := decoder.Decode(&trailing); {
+	case errors.Is(err, io.EOF):
+	case err == nil:
+		return nil, fmt.Errorf("unexpected JSON value after the manifest object")
+	default:
+		return nil, err
+	}
+	restoreNumbers(declaration)
+	return declaration, nil
+}
+
+// restoreNumbers keeps the type callers saw before this decode used
+// UseNumber: a number whose shortest float64 spelling denotes the same value
+// reads back as float64. A number float64 overflows, or cannot spell back with
+// the same value, stays a json.Number carrying its exact literal.
+func restoreNumbers(value any) {
+	switch typed := value.(type) {
+	case map[string]any:
+		for key, entry := range typed {
+			typed[key] = restoreNumber(entry)
+		}
+	case []any:
+		for index, entry := range typed {
+			typed[index] = restoreNumber(entry)
+		}
+	}
+}
+
+func restoreNumber(value any) any {
+	number, ok := value.(json.Number)
+	if !ok {
+		restoreNumbers(value)
+		return value
+	}
+	literal := number.String()
+	parsed, err := strconv.ParseFloat(literal, 64)
+	if err != nil {
+		return number
+	}
+	// Both spellings are compared in canonical decimal form so the untrusted
+	// manifest cannot force an exponent expansion: "1e-1000000" is ten bytes,
+	// while expanding it into a big.Rat allocates megabytes of powers of five.
+	// Canonicalizing costs only the literals' text length.
+	exact, ok := parseDecimal(literal)
+	if !ok {
+		return number
+	}
+	shortest, ok := parseDecimal(strconv.FormatFloat(parsed, 'g', -1, 64))
+	if !ok || !exact.equal(shortest) {
+		return number
+	}
+	return parsed
+}
+
+// decimalValue is a finite decimal number in canonical form: its sign, the
+// significant digits without leading or trailing zeros, and the power of ten
+// those digits are scaled by. Zero carries no sign or exponent.
+type decimalValue struct {
+	negative bool
+	digits   string
+	exponent int64
+	zero     bool
+}
+
+func (d decimalValue) equal(other decimalValue) bool {
+	if d.zero || other.zero {
+		return d.zero && other.zero
+	}
+	return d.negative == other.negative && d.exponent == other.exponent && d.digits == other.digits
+}
+
+// decimalExponentLimit saturates exponents far outside float64's range; any
+// literal beyond it already differs from float64's shortest spelling, so the
+// exact magnitude only needs to stay distinct without overflowing.
+const decimalExponentLimit int64 = 1 << 40
+
+// parseDecimal canonicalizes a decimal literal without expanding its exponent,
+// so its cost is bounded by the literal's text length.
+func parseDecimal(literal string) (decimalValue, bool) {
+	if literal == "" {
+		return decimalValue{}, false
+	}
+	negative := false
+	rest := literal
+	switch rest[0] {
+	case '+':
+		rest = rest[1:]
+	case '-':
+		negative = true
+		rest = rest[1:]
+	}
+	mantissa := rest
+	exponent := int64(0)
+	if index := strings.IndexAny(rest, "eE"); index >= 0 {
+		mantissa = rest[:index]
+		parsed, ok := parseDecimalExponent(rest[index+1:])
+		if !ok {
+			return decimalValue{}, false
+		}
+		exponent = parsed
+	}
+	integerPart := mantissa
+	fractionPart := ""
+	if dot := strings.IndexByte(mantissa, '.'); dot >= 0 {
+		integerPart, fractionPart = mantissa[:dot], mantissa[dot+1:]
+	}
+	raw := integerPart + fractionPart
+	for index := 0; index < len(raw); index++ {
+		if raw[index] < '0' || raw[index] > '9' {
+			return decimalValue{}, false
+		}
+	}
+	start := 0
+	for start < len(raw) && raw[start] == '0' {
+		start++
+	}
+	if start == len(raw) {
+		return decimalValue{zero: true}, true
+	}
+	end := len(raw)
+	for end > start && raw[end-1] == '0' {
+		end--
+	}
+	// raw is digits * 10^(len(raw)-end), and the decimal point scales the
+	// fraction part by 10^-len(fractionPart).
+	exponent += int64(len(raw)-end) - int64(len(fractionPart))
+	return decimalValue{
+		negative: negative,
+		digits:   raw[start:end],
+		exponent: exponent,
+	}, true
+}
+
+func parseDecimalExponent(text string) (int64, bool) {
+	if text == "" {
+		return 0, false
+	}
+	negative := false
+	switch text[0] {
+	case '+':
+		text = text[1:]
+	case '-':
+		negative = true
+		text = text[1:]
+	}
+	if text == "" {
+		return 0, false
+	}
+	value := int64(0)
+	for index := 0; index < len(text); index++ {
+		digit := text[index]
+		if digit < '0' || digit > '9' {
+			return 0, false
+		}
+		if value < decimalExponentLimit {
+			value = value*10 + int64(digit-'0')
+			if value > decimalExponentLimit {
+				value = decimalExponentLimit
+			}
+		}
+	}
+	if negative {
+		value = -value
+	}
+	return value, true
 }
 
 // readEntries walks the archive once, rejecting anything outside the fixed
