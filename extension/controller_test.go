@@ -130,20 +130,52 @@ func TestDeclareControllerAcceptsObservationSet(t *testing.T) {
 	}
 }
 
-// TestDeclareControllerRejectsEmptyObservationGroup pins KOSD-C-78: the kernel
-// names a kernel class by the kernel group, so the SDK rejects the empty group
-// rather than accepting a manifest the install would refuse.
-func TestDeclareControllerRejectsEmptyObservationGroup(t *testing.T) {
-	_, err := extension.DeclareController(map[string]any{
+// TestDeclareControllerAcceptsCoreEventObservation pins KOSD-C-78's one
+// empty-group observation: the core v1 Event.
+func TestDeclareControllerAcceptsCoreEventObservation(t *testing.T) {
+	declared, err := extension.DeclareController(map[string]any{
 		"id":       "delivery",
 		"observes": []any{map[string]any{"group": "", "kind": "Event"}},
 	})
+	if err != nil {
+		t.Fatalf("the core Event observation was rejected: %v", err)
+	}
+	if len(declared.Observes) != 1 || declared.Observes[0] != (extension.GroupKind{Group: "", Kind: "Event"}) {
+		t.Fatalf("observed classes = %+v, want core Event", declared.Observes)
+	}
+}
+
+// TestDeclareControllerRejectsOtherEmptyObservationGroups pins the other half
+// of KOSD-C-78: only core Event may use the empty group.
+func TestDeclareControllerRejectsOtherEmptyObservationGroups(t *testing.T) {
+	for _, kind := range []string{"Node", "ConfigMap", "Application"} {
+		_, err := extension.DeclareController(map[string]any{
+			"id":       "delivery",
+			"observes": []any{map[string]any{"group": "", "kind": kind}},
+		})
+		var invalid *validate.InvalidError
+		if !errors.As(err, &invalid) {
+			t.Fatalf("empty-group %s observation was accepted", kind)
+		}
+		if !hasIssue(invalid.Issues, "$.observes[0]", validate.CodeInvalidValue) {
+			t.Fatalf("expected an invalid-value issue for empty-group %s, got %v", kind, invalid.Issues)
+		}
+	}
+}
+
+// TestDeclareControllerRejectsCoreEventAsManagedClass pins KOSD-C-78: Event is
+// an observation special case and cannot be declared as a managed class.
+func TestDeclareControllerRejectsCoreEventAsManagedClass(t *testing.T) {
+	_, err := extension.DeclareController(map[string]any{
+		"id":      "delivery",
+		"manages": []any{map[string]any{"group": "", "kind": "Event"}},
+	})
 	var invalid *validate.InvalidError
 	if !errors.As(err, &invalid) {
-		t.Fatalf("expected an InvalidError, got %v", err)
+		t.Fatalf("managing core Event was accepted")
 	}
-	if !hasIssue(invalid.Issues, "$.observes[0]", validate.CodeInvalidValue) {
-		t.Fatalf("expected an invalid-value issue for the empty group, got %v", invalid.Issues)
+	if !hasIssue(invalid.Issues, "$.manages[0]", validate.CodeInvalidValue) {
+		t.Fatalf("expected an invalid-value issue for managing core Event, got %v", invalid.Issues)
 	}
 }
 

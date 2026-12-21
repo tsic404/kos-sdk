@@ -96,9 +96,10 @@ UID 匹配时须同时声明被引用对象的 `group` 与 `kind`，并保持对
   启用按目标 UID 匹配（`KOSD-C-98`）；启用时 `group` 与 `kind` 必填。对象类属于扩展自己的
   API 组，不得使用内核十类 kind（`KOSD-C-01`、`KOSD-C-19`）。
 - `DeclareController`：扩展控制器声明，字段为 `id`、`manages`、`observes`、`scope` 与 `runtime`。
-  `manages` 列出它服务的对象类，不得包含内核 kind（`KOSD-C-20`）；`observes` 列出触发控制器
-  轮次的类，可以包含内核 kind，但必须写明所属 API 组，内核类用内核组而不是空字符串
-  （`KOSD-C-79`、`KOSD-C-106`）；`scope` 按 API 组、下游 kind 与命名空间给出写入范围，不得包含
+  `manages` 列出它服务的对象类，不得包含内核 kind 或核心 `Event`（`KOSD-C-20`、`KOSD-C-78`）；
+  `observes` 列出触发控制器轮次的类，可以包含内核 kind，内核类用内核组；核心 `v1` `Event`
+  是唯一允许使用空组的观察项 `{"group":"","kind":"Event"}`，且清单的读取范围必须含同一精确类
+  （`KOSD-C-78`、`KOSD-C-79`、`KOSD-C-106`）；`scope` 按 API 组、下游 kind 与命名空间给出写入范围，不得包含
   内核 kind（`KOSD-C-03`、`KOSD-C-20`）；`runtime` 可选，声明该控制器安装时启动的独立后端，
   其 `image` 必须是 `repository@sha256:<64 位十六进制>` 的摘要固定形式，只有 tag 的引用被拒绝；
   `sharedClassDelete` 按 `{group, resource}` 逐类申请单对象删除，须由安装方另行批准

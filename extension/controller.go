@@ -186,9 +186,9 @@ func checkManages(c *validate.Checker, record map[string]any, path string) []Gro
 	managed := make([]GroupKind, 0, len(items))
 	for index, item := range items {
 		reference := CheckGroupKind(c, item, validate.Index(managesPath, index))
-		if isCoreKind(reference.Kind) {
+		if isCoreKind(reference.Kind) || isCoreEvent(reference) {
 			c.Add(validate.Index(managesPath, index), validate.CodeInvalidValue,
-				"%q is a kernel kind closed by KOSD-C-01; a controller serves declared classes only", reference.Kind)
+				"%q is not a declared object class; a controller serves declared classes only", reference.Kind)
 		}
 		managed = append(managed, reference)
 	}
@@ -206,16 +206,22 @@ func checkObserves(c *validate.Checker, record map[string]any, path string) []Gr
 	observed := make([]GroupKind, 0, len(items))
 	for index, item := range items {
 		reference := CheckGroupKind(c, item, validate.Index(observesPath, index))
-		// The kernel names a kernel class by the kernel group, never the empty
-		// string, so an empty group would pass the SDK and fail at install
-		// (KOSD-C-78).
-		if reference.Group == "" {
+		// Core Event is the one empty-group observation a controller may name;
+		// every other empty-group class is rejected rather than carried to an
+		// install that would not resolve it (KOSD-C-78).
+		if reference.Group == "" && !isCoreEvent(reference) {
 			c.Add(validate.Index(observesPath, index), validate.CodeInvalidValue,
-				"an observed class names its API group; a kernel class uses the kernel group, not the empty string")
+				"the empty group names only the core Event observation; other classes name their API group")
 		}
 		observed = append(observed, reference)
 	}
 	return observed
+}
+
+// isCoreEvent reports whether a class reference is the core v1 Event
+// observation special case (KOSD-C-78).
+func isCoreEvent(reference GroupKind) bool {
+	return reference.Group == "" && reference.Kind == "Event"
 }
 
 func checkControllerScope(c *validate.Checker, record map[string]any, path string) ControllerScope {
