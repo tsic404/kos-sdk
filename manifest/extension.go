@@ -211,7 +211,35 @@ func checkExtension(c *validate.Checker, value any, path string) ExtensionManife
 	manifest.Configuration = checkConfigurationField(c, record, path)
 	manifest.Retention = checkRetentionField(c, record, path)
 	checkClassGroups(c, manifest, path)
+	checkObservedEventReadScopes(c, manifest, path)
 	return manifest
+}
+
+// checkObservedEventReadScopes enforces the pairing of a core Event
+// observation with an exact-class read scope (KOSD-C-78). The check lives in
+// manifest validation because a standalone controller declaration carries no
+// permissions to compare against.
+func checkObservedEventReadScopes(c *validate.Checker, manifest ExtensionManifest, path string) {
+	readClasses := map[extension.GroupKind]bool{}
+	for _, permission := range manifest.Permissions {
+		for _, class := range permission.ReadScope.Kinds {
+			readClasses[class] = true
+		}
+	}
+	controllersPath := validate.Join(validate.Join(path, "contributions"), "controllers")
+	for controllerIndex, controller := range manifest.Contributions.Controllers {
+		for observedIndex, observed := range controller.Observes {
+			if observed.Group != "" || observed.Kind != "Event" {
+				continue
+			}
+			if !readClasses[observed] {
+				observesPath := validate.Join(validate.Index(controllersPath, controllerIndex), "observes")
+				observedPath := validate.Index(observesPath, observedIndex)
+				c.Add(observedPath, validate.CodeInvalidValue,
+					"observing core Event requires a read scope containing {\"group\":\"\",\"kind\":\"Event\"} (KOSD-C-78)")
+			}
+		}
+	}
 }
 
 // checkAPIGroup reads the extension's own API group. Object classes belong to

@@ -427,3 +427,35 @@ func TestValidateExtension__rejects_sdk_only_fields(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateExtension__requiresExactReadScopeForCoreEventObservation(t *testing.T) {
+	extension := sdktest.MinimalExtension()
+	controllers := extension["contributions"].(map[string]any)["controllers"].([]any)
+	controllers[0].(map[string]any)["observes"] = []any{
+		map[string]any{"group": "", "kind": "Event"},
+	}
+	if result := manifest.ValidateExtensionManifest(extension); !result.OK() {
+		t.Fatalf("core Event observation with a read scope was rejected: %v", result.Issues)
+	}
+
+	permissions := extension["permissions"].([]any)
+	readScope := permissions[0].(map[string]any)["readScope"].(map[string]any)
+	readScope["kinds"] = []any{
+		map[string]any{"group": "storage.kos.example", "kind": "Volume"},
+	}
+	result := manifest.ValidateExtensionManifest(extension)
+	if result.OK() {
+		t.Fatal("core Event observation without a read scope was accepted")
+	}
+	if !hasIssue(result.Issues, "$.contributions.controllers[0].observes[0]", validate.CodeInvalidValue) {
+		t.Fatalf("expected an invalid-value issue at the Event observation, got %v", result.Issues)
+	}
+
+	readScope["kinds"] = []any{
+		map[string]any{"group": "example.kos.tsic.top", "kind": "Event"},
+	}
+	result = manifest.ValidateExtensionManifest(extension)
+	if result.OK() {
+		t.Fatal("a non-core Event read scope satisfied the core Event observation")
+	}
+}
